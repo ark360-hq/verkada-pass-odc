@@ -1,0 +1,41 @@
+{
+  "variables": {
+    "VERKADA_GITHUB_TOKEN": {
+      "type": "string",
+      "default": ""
+    }
+  },
+  "platforms": {
+    "android": {
+      "gradle": [
+        {
+          "file": "variables.gradle",
+          "target": {
+            "ext": null
+          },
+          "insertType": "variable",
+          "insert": [
+            {
+              "verkadaPassGprToken": "'$VERKADA_GITHUB_TOKEN'"
+            }
+          ]
+        }
+      ]
+    },
+    "ios": {
+      "plist": [
+        {
+          "replace": false,
+          "entries": [
+            {
+              "UIBackgroundModes": [
+                "bluetooth-central",
+                "bluetooth-peripheral"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

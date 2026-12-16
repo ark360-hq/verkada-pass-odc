@@ -1,0 +1,110 @@
+// Capacitor plugin module for Verkada Pass (SPEC-0007). Wrapper code only.
+// Versions can be overridden from the app's variables.gradle (rootProject.ext).
+
+buildscript {
+    // Every release of the SDK needs Kotlin 2.x. MABS 12.x asks plugins to use 1.9.24, so this module
+    // brings its own version when the app asks for 1.x (ADR-0007). Other plugins are not affected.
+    def appKotlin = rootProject.ext.has('kotlin_version') ? rootProject.ext.kotlin_version.toString() : '2.2.10'
+    ext.kotlin_version = appKotlin.startsWith('1.') ? '2.2.10' : appKotlin
+    ext.verkadaPassAgpVersion = rootProject.ext.has('androidGradlePluginVersion') ? rootProject.ext.androidGradlePluginVersion : '8.13.0'
+    repositories {
+        google()
+        mavenCentral()
+    }
+    dependencies {
+        classpath "com.android.tools.build:gradle:$verkadaPassAgpVersion"
+        classpath "org.jetbrains.kotlin:kotlin-gradle-plugin:$kotlin_version"
+    }
+}
+
+apply plugin: 'com.android.library'
+apply plugin: 'kotlin-android'
+
+def v = { String name, fallback -> rootProject.ext.has(name) ? rootProject.ext.get(name) : fallback }
+
+// The one place the Android pin is set (SPEC-0007-R11).
+def sdkVersion = findProperty('verkadaPassSdkVersion') ?: '1.2.0'
+def stub = findProperty('verkadaPassStub') == 'true' || System.getenv('VERKADA_PASS_STUB') == '1'
+def gprToken = findProperty('verkadaPassGprToken') ?: System.getenv('VERKADA_PASS_GPR_TOKEN')
+
+if (stub) {
+    logger.warn('WARNING: VerkadaPass is built WITHOUT the Verkada SDK. This app cannot unlock doors.')
+} else if (!gprToken) {
+    throw new GradleException(
+        'The Verkada Pass SDK needs a GitHub token to download. Set Gradle property verkadaPassGprToken or ' +
+        'environment variable VERKADA_PASS_GPR_TOKEN. To build without the SDK, set verkadaPassStub=true. ' +
+        'See docs/setup-sdk-access.md.')
+}
+
+// The root project's own Kotlin plugin wins over the version above. If that is 1.x, let it read the
+// SDK's newer class files. Kotlin does not support this, so it is the fallback only.
+def kotlinInUse = org.jetbrains.kotlin.gradle.plugin.KotlinPluginWrapperKt.getKotlinPluginVersion(project)
+def oldKotlin = kotlinInUse.startsWith('1.')
+if (oldKotlin) {
+    logger.warn("WARNING: VerkadaPass is compiled with Kotlin $kotlinInUse, forced by the app. The Verkada SDK expects 2.x.")
+}
+
+android {
+    namespace = 'com.ark360.verkadapass'
+    compileSdk = v('compileSdkVersion', 36) as int
+    defaultConfig {
+        minSdkVersion Math.max(23, v('minSdkVersion', 24) as int)
+        consumerProguardFiles 'proguard-rules.pro'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_21
+        targetCompatibility JavaVersion.VERSION_21
+    }
+    kotlinOptions {
+        jvmTarget = '21'
+        if (oldKotlin) {
+            freeCompilerArgs += '-Xskip-metadata-version-check'
+        }
+    }
+    sourceSets {
+        main.java.srcDirs += stub ? 'src/stub/java' : 'src/verkada/java'
+        if (stub) {
+            test.java.srcDirs += 'src/testStub/java'
+        }
+    }
+    lint {
+        abortOnError = false
+    }
+}
+
+repositories {
+    google()
+    mavenCentral()
+}
+
+if (!stub) {
+    // The app module resolves this module's dependencies with its own list, so the repositories go in both.
+    def addVerkadaRepositories = { handler ->
+        handler.maven {
+            url = 'https://maven.pkg.github.com/verkada/Verkada-Pass-Android-SDK'
+            credentials {
+                username = 'x-access-token'
+                password = gprToken
+            }
+            content { includeGroupByRegex 'com\\.verkada\\..*' }
+        }
+        handler.maven { url = 'https://www.jitpack.io' }
+    }
+    addVerkadaRepositories(repositories)
+    rootProject.allprojects { addVerkadaRepositories(repositories) }
+}
+
+dependencies {
+    implementation project(':capacitor-android')
+    implementation "androidx.core:core:${v('androidxCoreVersion', '1.17.0')}"
+    implementation "androidx.startup:startup-runtime:${v('androidxStartupVersion', '1.2.0')}"
+    implementation "androidx.work:work-runtime:${v('androidxWorkVersion', '2.10.1')}"
+    // 1.8.1 can be read by Kotlin 1.9.24 and 2.2.10. 1.10.2 cannot be read by 1.9.24.
+    implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:${v('kotlinxCoroutinesVersion', '1.8.1')}"
+    if (!stub) {
+        implementation "com.verkada.android.pass.sdk:ble:$sdkVersion"
+    }
+
+    testImplementation "junit:junit:${v('junitVersion', '4.13.2')}"
+    testImplementation "org.jetbrains.kotlinx:kotlinx-coroutines-test:${v('kotlinxCoroutinesVersion', '1.8.1')}"
+}

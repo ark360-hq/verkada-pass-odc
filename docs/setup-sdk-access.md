@@ -1,0 +1,54 @@
+# Setting up access to the Verkada Pass SDK
+
+The plugin holds wrapper code only. Each build downloads the SDK from Verkada's own channels (ADR-0001, SPEC-0007). Every app that uses the plugin needs its own Verkada organisation and licence.
+
+| Platform | Pinned version | Set in | Login to download |
+| --- | --- | --- | --- |
+| iOS, Swift 6.3 or later (MABS 13) | 1.0.5 | `Package.swift` and the podspec | None |
+| iOS, older Swift (MABS 12.x) | 0.5.3 | The same two files | None |
+| Android | 1.2.0 | `android/build.gradle` | A GitHub token that can read Verkada's package |
+
+## Two different tokens
+
+| | SDK token | GitHub token |
+| --- | --- | --- |
+| Used | On the phone, at run time | On the build machine, at build time |
+| Purpose | Gives one worker's phone its credential | Downloads the Android SDK |
+| Comes from | The server action `CreatePassSession`, which calls Verkada's API | A GitHub account |
+| Life | Single use, a few minutes | As set on GitHub |
+
+Neither goes in this repository. The Verkada API key is a third secret. It stays in an ODC secret setting on the server.
+
+## Android on a developer Mac
+
+Verkada's GitHub repository is public, but its Maven package answers HTTP 401 without a login (checked 16 Dec 2026). GitHub Packages asks for a token even for a public package.
+
+1. Give the GitHub command line login the package scope. This opens a browser to approve it.
+
+   ```bash
+   gh auth refresh -h github.com -s read:packages
+   ```
+
+2. Build your Capacitor app from its `android` folder with that login. The token goes into this one command's environment and is not written to disk.
+
+   ```bash
+   VERKADA_PASS_GPR_TOKEN="$(gh auth token)" ./gradlew assembleDebug
+   ```
+
+On 16 Dec 2026 a login with `read:packages` was enough. Verkada did not have to grant anything first.
+
+The build reads Gradle property `verkadaPassGprToken` first, then environment variable `VERKADA_PASS_GPR_TOKEN`. Do not put the token in a `gradle.properties` file inside any repository.
+
+## Building without the SDK
+
+Set Gradle property `verkadaPassStub=true`, or environment variable `VERKADA_PASS_STUB=1` on either platform. The app builds and runs, every SDK call returns `SdkUnavailable`, and `GetState` reports `SdkLinked` false. It cannot unlock a door.
+
+## In an ODC build
+
+| Question | State on 16 Dec 2026 |
+| --- | --- |
+| Can MABS pass a GitHub token to Gradle as a secret? | Yes, by a secret extensibility setting and a build action. Works on a Mac, not tested in MABS. See the [developer guide](../odc/developer-guide.md). Do not paste a token into the extensibility configuration. |
+| Can MABS 12.1 build Android with the SDK? | Expected yes, with SDK 1.2.0. The module brings Kotlin 2.2.10, and an app set to Kotlin 1.9.24 builds on a Mac. Not tested in MABS. |
+| Can MABS 12.1 build iOS with the SDK? | Expected yes, with SDK 0.5.3 and the default CocoaPods. Builds and loads in a simulator with Swift 6.2.1. Not tested in MABS, which needs to reach github.com during `pod install`. Regions `OHIO` and `GOV` are refused. |
+| Does an ODC Swift Package Manager build fetch the SDK? | Works on a Mac. Not tested in ODC (SPEC-0001-R07). Not needed on MABS 12.x. |
+| Can ODC fetch this plugin? | From a public GitHub address, as OutSystems' own plugins do. Not tested with this one. No way to use a private repository was found. |

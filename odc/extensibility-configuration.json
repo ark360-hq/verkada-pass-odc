@@ -1,0 +1,34 @@
+{
+  "buildConfigurations": {
+    "capacitor": {
+      "source": {
+        "npm": "$extensibilitySettings.PluginSource"
+      }
+    },
+    "buildAction": {
+      "config": "$resources.buildAction.json",
+      "parameters": {
+        "VERKADA_GITHUB_TOKEN": "$extensibilitySettings.VerkadaGitHubToken"
+      }
+    }
+  },
+  "pluginConfigurations": {
+    "capacitor": {},
+    "permissions": {
+      "android": [
+        "android.permission.POST_NOTIFICATIONS"
+      ],
+      "ios": {
+        "NSBluetoothAlwaysUsageDescription": {
+          "description": "$extensibilitySettings.BluetoothUsageDescription"
+        },
+        "NSLocationWhenInUseUsageDescription": {
+          "description": "$extensibilitySettings.LocationUsageDescription"
+        },
+        "NSLocationAlwaysAndWhenInUseUsageDescription": {
+          "description": "$extensibilitySettings.BackgroundLocationUsageDescription"
+        }
+      }
+    }
+  }
+}
