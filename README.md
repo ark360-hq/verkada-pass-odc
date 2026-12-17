@@ -22,9 +22,9 @@ The build picks the SDK version. There is nothing to set. MABS 13 is a beta and 
 
 ## Use it in ODC
 
-You need a Verkada organisation with Access and a compatible reader, a Verkada API key with Pass SDK and Access scopes, and a phone on iOS 15 or Android 9 or later.
+You need a Verkada organisation with Access and a compatible reader, a Verkada API key, and a phone on iOS 15 or Android 9 or later. Each person must already be in Verkada, with access to the doors, Bluetooth unlock and remote unlock turned on, and an [external ID](odc/server-connector.md#external-id) that ODC also holds.
 
-1. **Build the server side** from [odc/server-connector.md](odc/server-connector.md). It swaps the API key for a single-use token for the signed-in user. Keep the key in a **secret** ODC setting, never in the mobile app.
+1. **Build the server side** from [odc/server-connector.md](odc/server-connector.md). It finds the signed-in person in Verkada by their external ID, then swaps the API key for a single-use token for them. Keep the key in a **secret** ODC setting, never in the mobile app.
 2. **Create the mobile library** from [odc/developer-guide.md](odc/developer-guide.md): one build action, one configuration, five settings, and a client action for each file in `odc/client-actions/`.
 3. **Set up the phone once per person.** Call `CheckPlugin`, `GetPassConfig`, `GenerateChallenge`, `CreatePassSession`, `Configure` and `FetchDoors`, then `RequestPermissions` and `StartBle`.
 4. **Unlock doors.** With Bluetooth running, the reader unlocks when the phone is in range. To unlock with a tap, call `RemoteUnlock` with a `DoorId` from `FetchDoors`.

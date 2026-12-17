@@ -6,18 +6,37 @@ How to build the server side in ODC Studio. `connector-reference/index.ts` is th
 
 | Setting | Secret | Value |
 | --- | --- | --- |
-| `VerkadaApiKey` | **Yes** | A dedicated key with Pass SDK and Access scopes, and an expiry |
+| `VerkadaApiKey` | **Yes** | A dedicated key with an expiry. Endpoints: Pass SDK, Access Control (Read/Write) and Core (Read-Only) |
 | `VerkadaRegion` | No | `US`, `OHIO`, `EU`, `AU` or `GOV` |
 | `VerkadaClientId` | No | The app's bundle or package identifier |
+
+Choose the key's endpoints with care, because Verkada does not let you change them later. Its pages do not say which one covers the user look-up below. Core is the likely one, so try that call first.
 
 ## Data
 
 | Entity | Attributes |
 | --- | --- |
-| `PassUserMapping` | `UserId` (unique), `VerkadaUserId` |
+| `PassUserMapping` | `UserId` (unique), `ExternalId`. Leave it out if the external ID is the person's email |
 | `PassAudit` | `UserId`, `At`, `Action`, `ResultCode` |
 
 Never add a token, key or code challenge to either.
+
+## External ID
+
+The server finds each person in Verkada by the **external ID** on their Verkada user. Whoever adds the person to Verkada fills it in, and ODC must hold the same value. Choose one for your organisation:
+
+| External ID in Verkada | Where ODC reads it |
+| --- | --- |
+| An ID from another system, such as HR or the service desk | `PassUserMapping`, or wherever your app already keeps it with the person |
+| The person's email | `Email` of the `User` entity |
+
+An ID is the better choice. An email can change, and it can show in ODC traces.
+
+- The two values must be exactly the same. For an email, use lower case in Verkada and `ToLower()` in ODC.
+- Verkada allows letters, numbers and `_ @ - . +`, up to 128 characters, and each value only once.
+- Only the server may write the value in ODC. Someone who could change their own would get another person's access.
+- ODC confirms the email of a built-in account with a code. If you use the email and also allow a company login, use only one your organisation controls.
+- If Entra, Okta or another provider also syncs people into Verkada, it can fill in the same field. Let one system own it.
 
 ## Calls to Verkada
 
@@ -26,16 +45,18 @@ Host by region: `US` `https://api.verkada.com`, `OHIO` `https://api.oh.verkada.c
 | Call | Header | Body | Read from response |
 | --- | --- | --- | --- |
 | `POST {host}/token` | `x-api-key` | none | `token` |
+| `GET {host}/v2/core/users?external_id={externalId}` | `x-verkada-auth` | none | `user_id` |
 | `POST {host}/v2/access/user/pass/sdk_token` | `x-verkada-auth` | `user_id`, `code_challenge` | `sdk_token` |
 | `PUT {host}/v2/access/users/{user_id}/ble` | `x-verkada-auth` | `active` | `ble_unlock` |
 
-Consume the three as one REST API:
+Consume the four as one REST API:
 
 1. In the **Headers** tab of each method, add its header. It becomes an input of the method.
 2. Set **On Before Request** to a new action. Assign `Request` to `CustomizedRequest`, then set `CustomizedRequest.BaseURL` to the host for `VerkadaRegion`. One setting then decides the region for the server and the phone.
 3. Set **On After Response** to a new action. Assign `Response` to `CustomizedResponse`. If `StatusCode` is not 200 to 299, raise a user exception, one for each row in [HTTP failures](#http-failures) and one for 401. Start its message with the status, so the handler can set `HttpStatus`.
+4. In the example response for the user look-up keep only `user_id`, so names, emails and phone numbers are dropped.
 
-ODC traces record the method, URL, status and time of each call, not the headers or body. The URL of the `ble` call holds the Verkada user id. Never pass a token, key or code challenge to `LogMessage`.
+ODC traces record the method, URL, status and time of each call, not the headers or body. The URL of the `ble` call holds the Verkada user id, and the look-up URL holds the external ID. Never pass a token, key or code challenge to `LogMessage`.
 
 ## API token
 
@@ -56,14 +77,15 @@ Input `CodeChallenge`. Outputs `SdkToken`, `Success`, `ErrorCode`, `ErrorMessage
 2. `CodeChallenge` does not match `^[A-Za-z0-9_-]{43,128}$`: `InvalidChallenge`.
 3. Count the user's `PassAudit` rows from the last hour. Over the limit you set: `RateLimited`.
 4. API key or region missing: `ConfigurationError`. Unknown region: `InvalidRegion`.
-5. Look up `VerkadaUserId` by the signed-in user. None: `UserNotMapped`. Never take a user id from the client.
-6. Ask for the SDK token, with the API token from `GetCachedApiToken`.
-7. On HTTP 401, get a new API token from `GetApiToken` and ask once more.
-8. Write an audit row with the result code, for a failure too. Return `SdkToken` and nothing else from Verkada.
+5. Read the external ID of the signed-in person, found with `GetUserId()`. None: `UserNotMapped`. Never take an ID from the client.
+6. Ask Verkada for the user with that external ID. HTTP 404: `UserNotMapped`.
+7. Ask for the SDK token with that person's `user_id`. Verkada ties the token to them.
+8. In steps 6 and 7, use the API token from `GetCachedApiToken`. On HTTP 401, get a new one from `GetApiToken` and ask once more.
+9. Write an audit row with the result code, for a failure too. Return `SdkToken` and nothing else from Verkada.
 
 ## SetBleUnlock
 
-Inputs `VerkadaUserId`, `Active`. Outputs `BleUnlock` and the common outputs. Needs an administrator role. Do not expose it publicly. Calls Verkada the same way as steps 4, 6 and 7 above.
+Inputs `VerkadaUserId`, `Active`. Outputs `BleUnlock` and the common outputs. Needs an administrator role. Do not expose it publicly. Calls Verkada the same way as steps 4 and 8 above. Get `VerkadaUserId` with the look-up in step 6.
 
 ## GetPassConfig
 
@@ -74,6 +96,7 @@ Needs a signed-in user. Returns `Region` and `ClientId`. Never returns the API k
 | Response | `ErrorCode` |
 | --- | --- |
 | None. ODC raises its own exception | `NetworkError` |
+| 404 from the user look-up | `UserNotMapped` |
 | 429 | `RateLimited`, with no retry |
 | 500 to 599 | `UpstreamUnavailable` |
 | Any other failure, including a second 401 | `UpstreamRejected` |
@@ -84,7 +107,7 @@ ODC does not follow redirects, so a status from 300 to 399 is a failure too. Put
 
 With a real organisation and key:
 
-1. A signed-in user gets an `SdkToken`. A user with no Verkada user gets `UserNotMapped`.
+1. A signed-in user gets an `SdkToken`. A user whose external ID is empty, or not in Verkada, gets `UserNotMapped`.
 2. The client action cannot choose the Verkada user. It comes from the signed-in session.
 3. The API key, the API token and the `SdkToken` appear in no log or trace in ODC Portal.
 4. A wrong API key gives `UpstreamRejected`. With the right key back, the next sign-in works.

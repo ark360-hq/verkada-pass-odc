@@ -29,7 +29,7 @@ export function codeForHttpStatus(status: number | undefined): KnownErrorCode {
 }
 
 export interface HttpRequest {
-  method: 'POST' | 'PUT';
+  method: 'GET' | 'POST' | 'PUT';
   url: string;
   headers: Record<string, string>;
   body?: string;
@@ -61,8 +61,11 @@ export interface ConnectorDeps {
   /** Milliseconds since the epoch. */
   now: () => number;
   settings: () => ConnectorSettings;
-  /** Server-side mapping from an ODC user to a Verkada user id. */
-  lookupVerkadaUserId: (odcUserId: string) => Promise<string | undefined>;
+  /**
+   * What Verkada holds in this person's external ID field, read on the server.
+   * An ID from another system or the person's email, for example (R17).
+   */
+  lookupExternalId: (odcUserId: string) => Promise<string | undefined>;
   /** Receives event names and codes only. */
   log?: (line: string) => void;
 }
@@ -224,8 +227,22 @@ export function createConnector(deps: ConnectorDeps): Connector {
       }
       const target = host();
       if (!target.ok) return toResult(action, target.failure);
-      const verkadaUserId = await deps.lookupVerkadaUserId(session.userId);
-      if (!verkadaUserId) return toResult(action, { code: 'UserNotMapped', message: 'The signed-in user has no Verkada user id.' });
+      const externalId = await deps.lookupExternalId(session.userId);
+      if (!externalId) return toResult(action, { code: 'UserNotMapped', message: 'The signed-in user has no external id.' });
+
+      const found = await authorised(target.value.host, target.value.settings.apiKey, (token) => ({
+        method: 'GET',
+        url: `${target.value.host}/v2/core/users?external_id=${encodeURIComponent(externalId)}`,
+        headers: jsonHeaders(token),
+      }));
+      if (!found.ok) {
+        const unknown = found.failure.status === 404;
+        return toResult(action, unknown ? { code: 'UserNotMapped', message: 'Verkada has no user with this external id.', status: 404 } : found.failure);
+      }
+      const verkadaUserId = parseObject(found.value.body).user_id;
+      if (typeof verkadaUserId !== 'string' || verkadaUserId === '') {
+        return toResult(action, { code: 'UpstreamRejected', message: 'Verkada returned no user id.', status: found.value.status });
+      }
 
       const response = await authorised(target.value.host, target.value.settings.apiKey, (token) => ({
         method: 'POST',

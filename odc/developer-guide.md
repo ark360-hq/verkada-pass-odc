@@ -11,7 +11,8 @@ How to wrap the plugin as an ODC mobile library, use it in an app, and check the
 
 ## Before you start
 
-- A Verkada organisation with Access, and an API key with Pass SDK and Access scopes. The key stays on the server.
+- A Verkada organisation with Access, and an API key as [server-connector.md](server-connector.md) describes. The key stays on the server.
+- Each person already in Verkada, with an external ID that ODC also holds, access to the doors, and Bluetooth unlock and remote unlock turned on.
 - For Android, a GitHub token used for nothing else. On GitHub, create a **personal access token (classic)** with only the `read:packages` scope and an expiry date. iOS needs no login.
 
 ## 1. Create the library
@@ -133,8 +134,10 @@ Check the first build in this order. Step 1 needs only the library and its `Chec
 | Android stops with HTTP 401 from `maven.pkg.github.com` | The token is wrong, expired, or lacks `read:packages` |
 | `IsAvailable` is false | You are in a browser or preview, or the package was built with Cordova, or before the library was added |
 | `SdkLinked` is false | The build had `VERKADA_PASS_STUB` set |
-| `ConfigurationError`, `UserNotMapped` or `NotAuthorised` | The server settings and user mapping |
-| Bluetooth does not open the door | `GetState`, the permissions, the phone's Location setting on Android, and the reader's Bluetooth settings in Verkada Command |
+| `ConfigurationError` or `NotAuthorised` | The server settings, and whether the person is signed in |
+| `UserNotMapped` | The person's external ID. It must be exactly the same in ODC and in Verkada |
+| `RemoteUnlock` fails | Its `ErrorCode`, and the person's door access and remote unlock in Verkada Command |
+| Bluetooth does not open the door | `GetState`, the permissions, the phone's Location setting on Android, and in Verkada Command the reader's Bluetooth settings and the person's Bluetooth unlock |
 
 ## 7. Before a store release
 
