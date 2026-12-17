@@ -10,24 +10,27 @@ How to build the server side in ODC Studio. `connector-reference/index.ts` is th
 | `VerkadaRegion` | No | `US`, `OHIO`, `EU`, `AU` or `GOV` |
 | `VerkadaClientId` | No | The app's bundle or package identifier |
 
-Choose the key's endpoints with care, because Verkada does not let you change them later. Its pages do not say which one covers the user look-up below. Core is the likely one, so try that call first.
+Choose the key's endpoints with care, because Verkada does not let you change them later. Its pages do not say which one covers the user look-up below. Core is the likely one, so try that call first. If your ODC app also creates people in Verkada, use a second key for that.
 
 ## Data
 
 | Entity | Attributes |
 | --- | --- |
-| `PassUserMapping` | `UserId` (unique), `ExternalId`. Leave it out if the external ID is the person's email |
+| `PassUserMapping` | `UserId` (unique), `ExternalId`. Needed only if your app does not already hold the external ID |
 | `PassAudit` | `UserId`, `At`, `Action`, `ResultCode` |
 
 Never add a token, key or code challenge to either.
 
 ## External ID
 
-The server finds each person in Verkada by the **external ID** on their Verkada user. Whoever adds the person to Verkada fills it in, and ODC must hold the same value. Choose one for your organisation:
+The **external ID** is the only link between a person in ODC and their Verkada user. The server looks the person up by it and never creates them. Your ODC app, another system or an administrator can do that. The guide says [how, and what each person needs](developer-guide.md#people-in-verkada).
+
+Any value works, as long as Verkada and ODC hold the same one. For example:
 
 | External ID in Verkada | Where ODC reads it |
 | --- | --- |
-| An ID from another system, such as HR or the service desk | `PassUserMapping`, or wherever your app already keeps it with the person |
+| An ID from another system | `PassUserMapping`, or wherever your app already keeps it with the person |
+| The person's user ID in ODC | `GetUserId()` |
 | The person's email | `Email` of the `User` entity |
 
 An ID is the better choice. An email can change, and it can show in ODC traces.
@@ -36,7 +39,7 @@ An ID is the better choice. An email can change, and it can show in ODC traces.
 - Verkada allows letters, numbers and `_ @ - . +`, up to 128 characters, and each value only once.
 - Only the server may write the value in ODC. Someone who could change their own would get another person's access.
 - ODC confirms the email of a built-in account with a code. If you use the email and also allow a company login, use only one your organisation controls.
-- If Entra, Okta or another provider also syncs people into Verkada, it can fill in the same field. Let one system own it.
+- If more than one system adds people to Verkada, let only one fill in this field.
 
 ## Calls to Verkada
 

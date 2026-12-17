@@ -12,8 +12,22 @@ How to wrap the plugin as an ODC mobile library, use it in an app, and check the
 ## Before you start
 
 - A Verkada organisation with Access, and an API key as [server-connector.md](server-connector.md) describes. The key stays on the server.
-- Each person already in Verkada, with an external ID that ODC also holds, access to the doors, and Bluetooth unlock and remote unlock turned on.
+- Each person already in Verkada, set up as [below](#people-in-verkada).
 - For Android, a GitHub token used for nothing else. On GitHub, create a **personal access token (classic)** with only the `read:packages` scope and an expiry date. iOS needs no login.
+
+### People in Verkada
+
+Nothing here creates people in Verkada. The server finds each one by their external ID, and does not depend on what created them: your ODC app, another system, or an administrator.
+
+Whatever creates them must meet Verkada's requirements and fill in the external ID. Verkada's pages show that field in its [API](https://apidocs.verkada.com/reference/postuserviewv2), its directory sync (SCIM) and the [CSV import](https://help.verkada.com/access-control/users-and-credentials/add-a-user-to-the-verkada-access-system/import-access-control-users-csv) in Verkada Command, but not for adding one person by hand. The API treats the external ID and the email as optional. This plugin needs both.
+
+| Each person needs | Why |
+| --- | --- |
+| An [external ID](server-connector.md#external-id) that ODC also holds | The server finds them by it |
+| An email address | Verkada asks for one before Bluetooth unlock can be turned on |
+| Access to the doors | `FetchDoors` lists only those |
+| Remote unlock | `RemoteUnlock` needs it. Turn it on in Verkada Command. Verkada's API pages show no call for it |
+| Bluetooth unlock | A reader opens only when it is on at [four levels](https://help.verkada.com/access-control/configuration/bluetooth-unlock): organisation, site, door and person. `SetBleUnlock` on the server can turn on the person's |
 
 ## 1. Create the library
 
@@ -137,7 +151,7 @@ Check the first build in this order. Step 1 needs only the library and its `Chec
 | `ConfigurationError` or `NotAuthorised` | The server settings, and whether the person is signed in |
 | `UserNotMapped` | The person's external ID. It must be exactly the same in ODC and in Verkada |
 | `RemoteUnlock` fails | Its `ErrorCode`, and the person's door access and remote unlock in Verkada Command |
-| Bluetooth does not open the door | `GetState`, the permissions, the phone's Location setting on Android, and in Verkada Command the reader's Bluetooth settings and the person's Bluetooth unlock |
+| Bluetooth does not open the door | `GetState`, the permissions, the phone's Location setting on Android, and in Verkada Command, Bluetooth unlock at all [four levels](#people-in-verkada) and the door's **Unlock Proximity** |
 
 ## 7. Before a store release
 
