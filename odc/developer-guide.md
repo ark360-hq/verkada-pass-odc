@@ -18,7 +18,7 @@ How to wrap the plugin as an ODC mobile library, use it in an app, and check the
 
 1. In ODC Studio, create a mobile library named `VerkadaPass`.
 2. Import `buildAction.json` as a resource. Set its **Deploy Action** to **Deploy to Target Directory**.
-3. Paste `extensibility-configuration.json` into the library's extensibility configuration. ODC replaces the `$` references, so paste it unchanged.
+3. Paste `extensibility-configuration.json` into the library's extensibility configuration. ODC replaces the `$` references, so paste it unchanged. Under **Mobile plugin compatibility**, check that **Capacitor** is ticked.
 4. Add these extensibility settings, all Text. For `VerkadaGitHubToken`, turn on **Is Secret**. The others are not secret.
 
    | Setting | Value |
@@ -99,17 +99,27 @@ A person who has refused must change it in the phone's settings. On Android, the
 
 ## 6. Build the app
 
+In ODC Portal, open the app, go to **Mobile distribution** and select **Create package**:
+
+| Option | Choose |
+| --- | --- |
+| Build type | For the first iOS build, **Simulator**. It needs no certificate, and runs on a Mac with Xcode. For Android, **Debug** |
+| MABS version | **12.1**. **Always use the latest stable version** will move to MABS 13 once that is out of beta |
+| Mobile framework | **Capacitor**. The plugin does not support Cordova |
+
+The plugin picks the newest Verkada SDK that MABS 12.1 can build:
+
 | | iOS | Android |
 | --- | --- | --- |
 | Verkada SDK | 0.5.3 | 1.2.0 |
 | Regions | `US`, `EU`, `AU` | All five |
 | Settings | CocoaPods, the default. Leave `spmPreview` off | The GitHub token from step 1 |
 
-The plugin picks these versions, the newest that MABS 12.1 can build. The iOS build downloads its SDK from github.com.
+The iOS build downloads its SDK from github.com.
 
 A change to the plugin, a permission or a build setting needs a new app package. An over-the-air update does not carry it.
 
-Check the first build on a phone, in this order:
+Check the first build in this order. Step 1 needs only the library and its `CheckPlugin` action, so you can do it before the server side. The iOS Simulator is enough for it: drag the `.app` onto the Simulator to install it. Use a phone for the rest.
 
 1. `CheckPlugin` returns `IsAvailable` and `SdkLinked` true.
 2. The steps to set up the phone finish, and `FetchDoors` lists your test door.
@@ -121,7 +131,7 @@ Check the first build on a phone, in this order:
 | The build cannot find the plugin | `PluginSource` |
 | Android stops at "needs a GitHub token" | `VerkadaGitHubToken` has no value in ODC Portal, or the build action did not run |
 | Android stops with HTTP 401 from `maven.pkg.github.com` | The token is wrong, expired, or lacks `read:packages` |
-| `IsAvailable` is false | You are in a browser or preview, or the package was built before the library was added |
+| `IsAvailable` is false | You are in a browser or preview, or the package was built with Cordova, or before the library was added |
 | `SdkLinked` is false | The build had `VERKADA_PASS_STUB` set |
 | `ConfigurationError`, `UserNotMapped` or `NotAuthorised` | The server settings and user mapping |
 | Bluetooth does not open the door | `GetState`, the permissions, the phone's Location setting on Android, and the reader's Bluetooth settings in Verkada Command |
@@ -138,6 +148,8 @@ Check the first build on a phone, in this order:
 2. **Declare the Bluetooth service.** In Google Play Console, open **App content** and declare the `connectedDevice` foreground service, which Verkada's SDK uses. Google asks for a description and a video.
 3. **Show the licences** in the app: this plugin's `LICENSE`, and those of the libraries in Verkada's Android SDK, such as JNA and Lazysodium.
 4. **Ask Verkada about Apple's privacy manifest.** Their iOS framework has none of its own. The plugin has one for its own code.
+
+Google Play's 16 KB page size rule needs no work here. The native libraries in Verkada's Android SDK 1.2.0 already meet it.
 
 ## How it behaves
 

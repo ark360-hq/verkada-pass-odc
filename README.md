@@ -29,7 +29,7 @@ You need a Verkada organisation with Access and a compatible reader, a Verkada A
 3. **Set up the phone once per person.** Call `CheckPlugin`, `GetPassConfig`, `GenerateChallenge`, `CreatePassSession`, `Configure` and `FetchDoors`, then `RequestPermissions` and `StartBle`.
 4. **Unlock doors.** With Bluetooth running, the reader unlocks when the phone is in range. To unlock with a tap, call `RemoteUnlock` with a `DoorId` from `FetchDoors`.
 5. **Sign out** with `ClearConfiguration`. Also clear the phone when someone else signs in on it. The guide shows how to tell.
-6. **Build the app** with MABS 12.1, leaving `spmPreview` off.
+6. **Build the app** with MABS 12.1 and Capacitor, leaving `spmPreview` off.
 
 The [developer guide](odc/developer-guide.md) has every step, the permissions each phone needs, and what to check if a build fails. The [demo app](odc/demo-app-spec.md) is one screen that tries everything.
 
