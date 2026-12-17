@@ -50,6 +50,8 @@ public struct PassDoor {
 }
 
 /// Everything the plugin needs from the Verkada SDK (ADR-0003). Failures are thrown as `PassError`.
+/// On the main thread, where load() creates the SDK and its Bluetooth and location managers (R29).
+@MainActor
 public protocol PassSdk: AnyObject {
     var isLinked: Bool { get }
     var isConfigured: Bool { get }
@@ -64,8 +66,9 @@ public protocol PassSdk: AnyObject {
     func requestLocationPermission() async
     func startBluetooth() throws
     func stopBluetooth() throws
-    func startLocation()
-    func stopLocation()
+    func startLocating()
+    func startMonitoring()
+    func stopMonitoring()
     func unlock(_ handle: AnyObject) async throws -> Int?
     func clearConfiguration() throws
 }
@@ -91,8 +94,9 @@ public final class UnavailablePassSdk: PassSdk {
     public func requestLocationPermission() async {}
     public func startBluetooth() throws { throw unavailable }
     public func stopBluetooth() throws { throw unavailable }
-    public func startLocation() {}
-    public func stopLocation() {}
+    public func startLocating() {}
+    public func startMonitoring() {}
+    public func stopMonitoring() {}
     public func unlock(_ handle: AnyObject) async throws -> Int? { throw unavailable }
     public func clearConfiguration() throws { throw unavailable }
 }

@@ -6,22 +6,19 @@ This repository holds a Capacitor plugin for iOS and Android, the files to wrap 
 
 ## Status
 
-**v0.1.1 is a pre-release.** It is tested on a Mac with tools that match MABS 12.1. It has not yet been through an ODC build, or used with a phone and a reader. Release notes: [v0.1.1](docs/releases/v0.1.1.md).
+**v0.1.2 is a pre-release for MABS 12.1.** It is tested on a Mac with tools that match MABS 12.1. It has not yet been through an ODC build, or used with a phone and a reader. Release notes: [v0.1.2](docs/releases/v0.1.2.md).
 
-| | MABS 12.1 (v0.1.1) | MABS 13 beta (planned for v0.2.0) |
+| | iOS | Android |
 | --- | --- | --- |
-| iOS SDK | 0.5.3 | 1.0.5 |
-| iOS package manager | CocoaPods, the default | CocoaPods or Swift Package Manager |
-| iOS regions | `US`, `EU`, `AU` | `US`, `OHIO`, `EU`, `AU`, `GOV` |
-| Android SDK | 1.2.0 | 1.2.0 |
-| Android regions | `US`, `OHIO`, `EU`, `AU`, `GOV` | The same |
+| Verkada SDK | 0.5.3 | 1.2.0 |
+| Regions | `US`, `EU`, `AU` | `US`, `OHIO`, `EU`, `AU`, `GOV` |
 
-The build picks the SDK version. There is nothing to set.
+The build picks the SDK version. There is nothing to set. MABS 13 is a beta and is not supported yet.
 
-**Known limits in v0.1.1**
+**Known limits in v0.1.2**
 
 - **Android needs a GitHub token in ODC.** Verkada's Android package needs a GitHub login. The library takes it from a secret setting. This works on a Mac and is not yet tested in ODC.
-- **iOS SDK 0.5.3 is older.** It lacks multi-device Bluetooth unlock, device caching and a Bluetooth restoration fix that came in 1.x.
+- **iOS SDK 0.5.3 is old.** It is the newest that MABS 12.1 can build. Bluetooth unlock with more than one phone for each person came in 1.0.3. After iOS closes the app, the phone needs a network connection before readers open again.
 
 ## Use it in ODC
 
@@ -31,7 +28,7 @@ You need a Verkada organisation with Access and a compatible reader, a Verkada A
 2. **Create the mobile library** from [odc/developer-guide.md](odc/developer-guide.md): one build action, one configuration, five settings, and a client action for each file in `odc/client-actions/`.
 3. **Set up the phone once per person.** Call `CheckPlugin`, `GetPassConfig`, `GenerateChallenge`, `CreatePassSession`, `Configure` and `FetchDoors`, then `RequestPermissions` and `StartBle`.
 4. **Unlock doors.** With Bluetooth running, the reader unlocks when the phone is in range. To unlock with a tap, call `RemoteUnlock` with a `DoorId` from `FetchDoors`.
-5. **Sign out** with `ClearConfiguration`.
+5. **Sign out** with `ClearConfiguration`. Also clear the phone when someone else signs in on it. The guide shows how to tell.
 6. **Build the app** with MABS 12.1, leaving `spmPreview` off.
 
 The [developer guide](odc/developer-guide.md) has every step, the permissions each phone needs, and what to check if a build fails. The [demo app](odc/demo-app-spec.md) is one screen that tries everything.
@@ -61,11 +58,11 @@ Every action also returns `Success`, `ErrorCode` and `ErrorMessage`.
 | --- | --- |
 | `PluginUnavailable` | You are in a browser or preview. Use a phone build. |
 | `SdkUnavailable` | The build left the Verkada SDK out. Check the build settings. |
-| `InvalidRegion` | Check `Region`. On MABS 12.1, iOS refuses `OHIO` and `GOV`. |
+| `InvalidRegion` | Check `Region`. iOS refuses `OHIO` and `GOV`. |
 | `NotConfigured` | Run the set-up steps again. |
 | `MissingCodeVerifier` | Run `GenerateChallenge` and `Configure` in the same app session. |
-| `DoorNotFound` | Call `FetchDoors` first in this app run. |
-| `PermissionDenied` | Ask the person to allow Bluetooth in the phone's settings. |
+| `DoorNotFound`, `NotReady` | Call `FetchDoors` first in this app run. |
+| `PermissionDenied` | Ask the person to allow Bluetooth in the phone's settings. On Android 9 to 11, allow location. |
 | `PartialFetch` | Not a failure. The doors shown are the last known list. |
 
 The full list is in [src/errors.ts](src/errors.ts).

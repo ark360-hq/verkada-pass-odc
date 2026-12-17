@@ -40,11 +40,12 @@ import kotlinx.coroutines.launch
 class VerkadaPassPlugin : Plugin() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var controller: PassController
+    private val bluetooth = bluetoothAlias(Build.VERSION.SDK_INT)
 
     override fun load() {
         controller = PassController(
             sdk = PassSdkFactory.create(context.applicationContext, scope),
-            hasBluetoothPermission = { status(BLUETOOTH) == "granted" },
+            hasBluetoothPermission = { status(bluetooth) == "granted" },
             emit = { name, payload -> notifyListeners(name, toJs(payload)) },
             log = { Log.i(TAG, it) },
         )
@@ -71,8 +72,8 @@ class VerkadaPassPlugin : Plugin() {
 
     @PluginMethod
     fun RequestPermissions(call: PluginCall) {
-        val asked = buildList {
-            if (call.getBoolean("Bluetooth", false) == true && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) add(BLUETOOTH)
+        val asked = buildSet {
+            if (call.getBoolean("Bluetooth", false) == true) add(bluetooth)
             if (call.getBoolean("Location", false) == true) add(LOCATION)
             if (call.getBoolean("Notifications", false) == true && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) add(NOTIFICATIONS)
         }.filter { status(it) != "granted" }
@@ -111,14 +112,13 @@ class VerkadaPassPlugin : Plugin() {
     private fun permissionStatus() = toJs(
         mapOf(
             "Success" to true,
-            "BluetoothStatus" to status(BLUETOOTH),
+            "BluetoothStatus" to status(bluetooth),
             "LocationStatus" to status(LOCATION),
             "NotificationStatus" to status(NOTIFICATIONS),
         ),
     )
 
     private fun status(alias: String): String {
-        if (alias == BLUETOOTH && Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return "granted"
         if (alias == NOTIFICATIONS && Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return "notApplicable"
         return when (getPermissionState(alias)) {
             PermissionState.GRANTED -> "granted"
@@ -155,5 +155,8 @@ class VerkadaPassPlugin : Plugin() {
         const val CHANNEL_ID = "verkada_pass_ble"
         const val NOTIFICATION_ID = 0x5650
         const val TAG = "VerkadaPass"
+
+        /** Before Android 12 Bluetooth is granted at install, but the system hides readers until location is allowed (R13). */
+        fun bluetoothAlias(sdkInt: Int) = if (sdkInt >= Build.VERSION_CODES.S) BLUETOOTH else LOCATION
     }
 }

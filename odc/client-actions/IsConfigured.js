@@ -1,7 +1,7 @@
 // Client action: IsConfigured
 // JavaScript node. Common outputs: Success (Boolean), ErrorCode (Text), ErrorMessage (Text).
 // Inputs: none. Outputs: IsConfigured (Boolean).
-// When true, skip GenerateChallenge, CreatePassSession and Configure.
+// True means the phone holds a credential. It does not say whose. Section 4 of the developer guide has the check.
 // MABS exposes Capacitor plugins on window.CapacitorPlugins. window.Capacitor.Plugins is the plain Capacitor fallback.
 var plugin = (window.CapacitorPlugins && window.CapacitorPlugins.VerkadaPass) ||
   (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.VerkadaPass);

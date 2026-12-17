@@ -4,8 +4,8 @@ The plugin holds wrapper code only. Each build downloads the SDK from Verkada's 
 
 | Platform | Pinned version | Set in | Login to download |
 | --- | --- | --- | --- |
-| iOS, Swift 6.3 or later (MABS 13) | 1.0.5 | `Package.swift` and the podspec | None |
-| iOS, older Swift (MABS 12.x) | 0.5.3 | The same two files | None |
+| iOS on MABS 12.1 | 0.5.3 | `Package.swift` and the podspec | None |
+| iOS with Swift 6.3 or later, not in MABS 12.1 | 1.0.5 | The same two files | None |
 | Android | 1.2.0 | `android/build.gradle` | A GitHub token that can read Verkada's package |
 
 ## Two different tokens
@@ -47,8 +47,8 @@ Set Gradle property `verkadaPassStub=true`, or environment variable `VERKADA_PAS
 
 | Question | State on 16 Dec 2026 |
 | --- | --- |
-| Can MABS pass a GitHub token to Gradle as a secret? | Yes, by a secret extensibility setting and a build action. Works on a Mac, not tested in MABS. See the [developer guide](../odc/developer-guide.md). Do not paste a token into the extensibility configuration. |
+| Can MABS pass a GitHub token to Gradle as a secret? | Yes, by a secret extensibility setting and a build action. Works on a Mac, not tested in MABS. See the [developer guide](../odc/developer-guide.md). Do not paste a token into the extensibility configuration. The token ends up in the generated Android project, so its source code download is secret. |
 | Can MABS 12.1 build Android with the SDK? | Expected yes, with SDK 1.2.0. The module brings Kotlin 2.2.10, and an app set to Kotlin 1.9.24 builds on a Mac. Not tested in MABS. |
 | Can MABS 12.1 build iOS with the SDK? | Expected yes, with SDK 0.5.3 and the default CocoaPods. Builds and loads in a simulator with Swift 6.2.1. Not tested in MABS, which needs to reach github.com during `pod install`. Regions `OHIO` and `GOV` are refused. |
-| Does an ODC Swift Package Manager build fetch the SDK? | Works on a Mac. Not tested in ODC (SPEC-0001-R07). Not needed on MABS 12.x. |
+| Does an ODC Swift Package Manager build fetch the SDK? | Works on a Mac, but logs a duplicate `KeychainAccess` class that comes from Verkada's package. Not tested in ODC (SPEC-0001-R07), and not needed on MABS 12.1. |
 | Can ODC fetch this plugin? | From a public GitHub address, as OutSystems' own plugins do. Not tested with this one. No way to use a private repository was found. |

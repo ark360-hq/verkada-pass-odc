@@ -1,16 +1,8 @@
 import Capacitor
-import Foundation
+import UIKit
 #if SWIFT_PACKAGE
 import VerkadaPassCore
 #endif
-
-private final class DefaultsFetchMarker: FetchMarker {
-    private let key = "com.ark360.verkadapass.hasFetchedDoors"
-    var hasFetched: Bool {
-        get { UserDefaults.standard.bool(forKey: key) }
-        set { UserDefaults.standard.set(newValue, forKey: key) }
-    }
-}
 
 @objc(VerkadaPassPlugin)
 public class VerkadaPassPlugin: CAPPlugin, CAPBridgedPlugin {
@@ -22,25 +14,45 @@ public class VerkadaPassPlugin: CAPPlugin, CAPBridgedPlugin {
     ].map { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise) }
 
     private var controller: PassController?
+    private var launchTime = UIBackgroundTaskIdentifier.invalid
 
     /// Synchronous on purpose: the SDK must exist before iOS hands back Bluetooth state (SPEC-0003-R23).
+    /// Capacitor calls this on the main thread.
     override public func load() {
-        #if canImport(VerkadaPassSDK)
-        let sdk: PassSdk = VerkadaPassSdkAdapter()
-        #else
-        let sdk: PassSdk = UnavailablePassSdk()
-        #endif
-        let controller = PassController(
-            sdk: sdk,
-            marker: DefaultsFetchMarker(),
-            emit: { [weak self] name, payload in self?.notifyListeners(name, data: payload) },
-            log: { NSLog("VerkadaPass %@", $0) }
-        )
-        self.controller = controller
-        controller.handleLaunch()
+        MainActor.assumeIsolated {
+            #if canImport(VerkadaPassSDK)
+            let sdk: PassSdk = VerkadaPassSdkAdapter()
+            #else
+            let sdk: PassSdk = UnavailablePassSdk()
+            #endif
+            let controller = PassController(
+                sdk: sdk,
+                emit: { [weak self] name, payload in self?.notifyListeners(name, data: payload) },
+                log: { NSLog("VerkadaPass %@", $0) }
+            )
+            self.controller = controller
+            if let work = controller.handleLaunch() { askForTime(toFinish: work) }
+        }
     }
 
-    /// On the main thread, where load() created the SDK and its Bluetooth and location managers.
+    /// iOS may have started the app in the background, where it can suspend it before the doors load.
+    @MainActor
+    private func askForTime(toFinish work: Task<Void, Never>) {
+        launchTime = UIApplication.shared.beginBackgroundTask(withName: "VerkadaPassLaunch") { [weak self] in self?.giveTimeBack() }
+        Task {
+            await work.value
+            giveTimeBack()
+        }
+    }
+
+    /// iOS ends an app that keeps the time it was given.
+    @MainActor
+    private func giveTimeBack() {
+        guard launchTime != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(launchTime)
+        launchTime = .invalid
+    }
+
     private func run(_ call: CAPPluginCall, _ body: @escaping @MainActor (PassController) async -> PassController.Result) {
         guard let controller else {
             call.reject("The VerkadaPass plugin has not loaded.")

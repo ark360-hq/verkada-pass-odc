@@ -4,7 +4,7 @@
 // After the node, deserialise DoorsJson into the action output Doors, a List of Door
 // {Id Text, Name Text, Type Text, SectionName Text, BuildingId Text, FloorId Text, ImageUrl Text}.
 // ErrorCode PartialFetch comes with Success True: the doors are the last known list and Stale is True.
-// Call this before StartBle on first run, and before RemoteUnlock after an app restart.
+// Call this before StartBle and RemoteUnlock each time the app runs.
 // MABS exposes Capacitor plugins on window.CapacitorPlugins. window.Capacitor.Plugins is the plain Capacitor fallback.
 var plugin = (window.CapacitorPlugins && window.CapacitorPlugins.VerkadaPass) ||
   (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.VerkadaPass);

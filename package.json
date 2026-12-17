@@ -1,6 +1,6 @@
 {
   "name": "@ark360/capacitor-verkada-pass",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "description": "Capacitor plugin for Verkada Pass Bluetooth door access in OutSystems Developer Cloud. Wrapper code only: the Verkada SDK is fetched at build time and is not included.",
   "main": "dist/plugin.cjs.js",
@@ -15,16 +15,6 @@
     "outsystems",
     "odc"
   ],
-  "scripts": {
-    "build": "rm -rf dist && tsc -p tsconfig.json && rollup -c rollup.config.mjs",
-    "prepare": "npm run build"
-  },
-  "devDependencies": {
-    "@capacitor/core": "^8.0.0",
-    "@types/node": "^22.0.0",
-    "rollup": "^4.0.0",
-    "typescript": "~5.6.3"
-  },
   "peerDependencies": {
     "@capacitor/core": ">=7.0.0"
   },

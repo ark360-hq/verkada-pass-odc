@@ -36,7 +36,6 @@ final class VerkadaPassSdkAdapter: PassSdk {
         }
     }
 
-    @MainActor
     func fetchDoors() async throws -> [PassDoor] {
         let sections: [DoorSection]
         do {
@@ -64,15 +63,10 @@ final class VerkadaPassSdkAdapter: PassSdk {
     func startBluetooth() throws { sdk.bluetoothService.start() }
     func stopBluetooth() throws { sdk.bluetoothService.stop() }
 
-    func startLocation() {
-        sdk.locationService.startLocating()
-        sdk.locationService.startMonitoring()
-    }
+    func startLocating() { sdk.locationService.startLocating() }
+    func startMonitoring() { sdk.locationService.startMonitoring() }
+    func stopMonitoring() { sdk.locationService.stopMonitoring() }
 
-    /// The SDK has no call that undoes startLocating().
-    func stopLocation() { sdk.locationService.stopMonitoring() }
-
-    @MainActor
     func unlock(_ handle: AnyObject) async throws -> Int? {
         guard let row = handle as? DoorRow else {
             throw PassError(.doorNotFound, "The door row is not from the Verkada SDK.")
@@ -103,7 +97,7 @@ final class VerkadaPassSdkAdapter: PassSdk {
         case .gov: return .gov
         #else
         case .ohio, .gov:
-            throw PassError(.invalidRegion, "This region needs Verkada SDK 1.x, so an iOS build with Swift 6.3 or later (MABS 13).")
+            throw PassError(.invalidRegion, "This region needs Verkada SDK 1.x. This build has SDK 0.5.3.")
         #endif
         }
     }
@@ -147,7 +141,7 @@ final class VerkadaPassSdkAdapter: PassSdk {
 
     /// askPermission() returns before the worker answers, so wait for the status to settle.
     private func ask(_ service: any PermissionGranting) async {
-        await MainActor.run { service.askPermission() }
+        service.askPermission()
         for _ in 0..<240 where service.authorizationNotAsked {
             try? await Task.sleep(nanoseconds: 250_000_000)
         }

@@ -1,32 +1,33 @@
 import Foundation
 
-/// Remembers that this install has fetched doors once (SPEC-0003-R11).
-public protocol FetchMarker: AnyObject {
-    var hasFetched: Bool { get set }
-}
-
-public final class MemoryFetchMarker: FetchMarker {
-    public var hasFetched = false
-    public init() {}
-}
-
 /// Plugin logic above the SDK interface (SPEC-0003). Every method returns the JavaScript result shape.
-public final class PassController: @unchecked Sendable {
+@MainActor
+public final class PassController {
     public typealias Result = [String: Any]
 
+    private static let bluetoothWantedKey = "com.ark360.verkadapass.bluetoothWanted"
+
     private let sdk: PassSdk
-    private let marker: FetchMarker
+    private let defaults: UserDefaults
+    private let retryNanoseconds: UInt64
     private let emit: (String, Result) -> Void
     private let log: (String) -> Void
 
-    private let lock = NSLock()
-    private var doors: [String: PassDoor] = [:]
+    /// Nil until a fetch completes in this app run. SDK 0.5.3 does not keep its readers when the app closes (R11).
+    private var doors: [String: PassDoor]?
+    private var fetch: Task<[PassDoor], Error>?
+    private var launch: Task<Void, Never>?
+    private var isLocating = false
     private var bleState = "stopped"
     private var lastError: PassError?
 
-    public init(sdk: PassSdk, marker: FetchMarker, emit: @escaping (String, Result) -> Void, log: @escaping (String) -> Void) {
+    public init(
+        sdk: PassSdk, defaults: UserDefaults = .standard, retryNanoseconds: UInt64 = 2_000_000_000,
+        emit: @escaping (String, Result) -> Void, log: @escaping (String) -> Void
+    ) {
         self.sdk = sdk
-        self.marker = marker
+        self.defaults = defaults
+        self.retryNanoseconds = retryNanoseconds
         self.emit = emit
         self.log = log
         sdk.onLockState = { doorId, state in
@@ -38,15 +39,20 @@ public final class PassController: @unchecked Sendable {
         }
     }
 
-    /// Called from the plugin's load(). Resumes Bluetooth for a phone that is already configured (R23).
-    public func handleLaunch() {
-        guard sdk.isLinked, sdk.isConfigured, sdk.bluetoothPermission == .granted else { return }
+    /// Called from the plugin's load(). Turns Bluetooth back on for a phone that had it on (R23).
+    /// Returns the work still to do, so the caller can ask iOS for time to finish it.
+    @discardableResult
+    public func handleLaunch() -> Task<Void, Never>? {
+        guard defaults.bool(forKey: Self.bluetoothWantedKey), sdk.isLinked, sdk.isConfigured, sdk.bluetoothPermission == .granted else { return nil }
         do {
             try startServices()
         } catch {
-            let failure = record("Launch", error)
-            emit("Error", ["Code": failure.code.rawValue, "Message": failure.message])
+            launchFailed(error)
+            return nil
         }
+        let work = Task { await loadDoorsAfterLaunch() }
+        launch = work
+        return work
     }
 
     public func generateChallenge() -> Result {
@@ -78,21 +84,23 @@ public final class PassController: @unchecked Sendable {
     }
 
     public func fetchDoors() async -> Result {
-        let empty: Result = ["Doors": [Result](), "Stale": false]
         do {
             try requireConfigured()
-            let fetched = try await sdk.fetchDoors()
-            locked { doors = Dictionary(fetched.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }) }
-            marker.hasFetched = true
+            let fetched = try await loadDoors()
+            startLocating()
             return ["Success": true, "Doors": fetched.map(Self.json), "Stale": false]
         } catch {
-            return fail("FetchDoors", error, extra: empty)
+            return fail("FetchDoors", error, extra: ["Doors": [Result](), "Stale": false])
         }
     }
 
     public func requestPermissions(bluetooth: Bool, location: Bool) async -> Result {
         if bluetooth, sdk.bluetoothPermission == .prompt { await sdk.requestBluetoothPermission() }
-        if location, sdk.locationPermission == .prompt { await sdk.requestLocationPermission() }
+        if location, sdk.locationPermission == .prompt {
+            await sdk.requestLocationPermission()
+            if bleState == "starting" || bleState == "running" { startMonitoring() }
+            startLocating()
+        }
         return permissionStatus()
     }
 
@@ -113,10 +121,13 @@ public final class PassController: @unchecked Sendable {
                 throw PassError(.permissionDenied, "Bluetooth permission is not granted.")
             }
             try requireConfigured()
-            guard marker.hasFetched else {
+            guard doors != nil else {
                 throw PassError(.notReady, "Call FetchDoors before StartBle.")
             }
             try startServices()
+            startLocating()
+            setBleState("running")
+            defaults.set(true, forKey: Self.bluetoothWantedKey)
             return ["Success": true]
         } catch {
             return fail("StartBle", error)
@@ -124,9 +135,11 @@ public final class PassController: @unchecked Sendable {
     }
 
     public func stopBle() -> Result {
+        defaults.removeObject(forKey: Self.bluetoothWantedKey)
+        launch?.cancel()
         do {
             try sdk.stopBluetooth()
-            sdk.stopLocation()
+            sdk.stopMonitoring()
             setBleState("stopped")
             return ["Success": true]
         } catch {
@@ -140,7 +153,7 @@ public final class PassController: @unchecked Sendable {
         }
         do {
             try requireConfigured()
-            guard let door = locked({ doors[doorId] }) else {
+            guard let door = doors?[doorId] else {
                 throw PassError(.doorNotFound, "DoorId is not in the last fetched list. Call FetchDoors first.")
             }
             var result: Result = ["Success": true]
@@ -155,11 +168,15 @@ public final class PassController: @unchecked Sendable {
     public func clearConfiguration() -> Result {
         do {
             try requireLinked()
+            defaults.removeObject(forKey: Self.bluetoothWantedKey)
+            launch?.cancel()
+            fetch?.cancel()
+            fetch = nil
             // The SDK stops Bluetooth and location monitoring itself (R07).
             try sdk.clearConfiguration()
+            doors = nil
+            isLocating = false
             setBleState("stopped")
-            locked { doors = [:] }
-            marker.hasFetched = false
             log("ClearConfiguration Success")
             return ["Success": true]
         } catch {
@@ -168,16 +185,51 @@ public final class PassController: @unchecked Sendable {
     }
 
     public func state() -> Result {
-        let (ble, error) = locked { (bleState, lastError) }
-        var result: Result = ["Success": true, "BleState": ble, "IsConfigured": sdk.isConfigured, "SdkLinked": sdk.isLinked]
-        if let error {
-            result["LastErrorCode"] = error.code.rawValue
-            result["LastErrorMessage"] = error.message
+        var result: Result = ["Success": true, "BleState": bleState, "IsConfigured": sdk.isConfigured, "SdkLinked": sdk.isLinked]
+        if let lastError {
+            result["LastErrorCode"] = lastError.code.rawValue
+            result["LastErrorMessage"] = lastError.message
         }
         return result
     }
 
-    // MARK: - Helpers
+    // MARK: - Doors
+
+    /// One fetch at a time. A second caller gets the same result (R11).
+    private func loadDoors() async throws -> [PassDoor] {
+        if let fetch { return try await fetch.value }
+        let work = Task { () throws -> [PassDoor] in
+            // Only ClearConfiguration cancels a fetch, and it has already let go of this one.
+            defer { if !Task.isCancelled { fetch = nil } }
+            do {
+                let fetched = try await sdk.fetchDoors()
+                try Task.checkCancellation()
+                doors = Dictionary(fetched.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+                if bleState == "starting" { setBleState("running") }
+                return fetched
+            } catch where Task.isCancelled {
+                throw PassError(.notConfigured, "ClearConfiguration ran during the fetch.")
+            }
+        }
+        fetch = work
+        return try await work.value
+    }
+
+    /// Up to three tries, again only when there was no network (R23).
+    private func loadDoorsAfterLaunch() async {
+        for attempt in 1...3 where !Task.isCancelled {
+            do {
+                _ = try await loadDoors()
+                return
+            } catch {
+                if Task.isCancelled { return }
+                if attempt == 3 || ErrorMapping.other(error).code != .networkError { return launchFailed(error) }
+                try? await Task.sleep(nanoseconds: retryNanoseconds)
+            }
+        }
+    }
+
+    // MARK: - Bluetooth and location
 
     private func startServices() throws {
         setBleState("starting")
@@ -187,9 +239,28 @@ public final class PassController: @unchecked Sendable {
             setBleState("stopped")
             throw error
         }
-        if sdk.locationPermission == .granted { sdk.startLocation() }
-        setBleState("running")
+        startMonitoring()
     }
+
+    private func startMonitoring() {
+        if sdk.locationPermission == .granted { sdk.startMonitoring() }
+    }
+
+    /// RemoteUnlock needs the current location at a door with a geofence. The SDK has no call that undoes this,
+    /// so it runs once, and never at launch (R17, R23).
+    private func startLocating() {
+        guard !isLocating, doors != nil, sdk.locationPermission == .granted else { return }
+        isLocating = true
+        sdk.startLocating()
+    }
+
+    private func setBleState(_ state: String) {
+        guard bleState != state else { return }
+        bleState = state
+        emit("BleStateChanged", ["State": state])
+    }
+
+    // MARK: - Checks and errors
 
     private func requireLinked() throws {
         if !sdk.isLinked { throw PassError(.sdkUnavailable, "The Verkada Pass SDK is not linked into this build.") }
@@ -200,36 +271,28 @@ public final class PassController: @unchecked Sendable {
         if !sdk.isConfigured { throw PassError(.notConfigured, "Configure has not been called.") }
     }
 
-    private func setBleState(_ state: String) {
-        let changed: Bool = locked {
-            defer { bleState = state }
-            return bleState != state
-        }
-        if changed { emit("BleStateChanged", ["State": state]) }
-    }
-
     private func record(_ action: String, _ error: Error) -> PassError {
         let failure = ErrorMapping.other(error)
-        locked { lastError = failure }
+        lastError = failure
         log("\(action) \(failure.code.rawValue)")
-        if failure.code == .authExpired { emit("AuthExpired", [:]) }
         return failure
+    }
+
+    /// AuthExpired is for calls only. A FetchDoors that shared this fetch has already raised it (R21).
+    private func launchFailed(_ error: Error) {
+        let failure = record("Launch", error)
+        emit("Error", ["Code": failure.code.rawValue, "Message": failure.message])
     }
 
     private func fail(_ action: String, _ error: Error, extra: Result = [:]) -> Result {
         let failure = record(action, error)
+        if failure.code == .authExpired { emit("AuthExpired", [:]) }
         var result = extra
         result["Success"] = false
         result["ErrorCode"] = failure.code.rawValue
         result["ErrorMessage"] = failure.message
         if let status = failure.httpStatus { result["HttpStatus"] = status }
         return result
-    }
-
-    private func locked<T>(_ body: () -> T) -> T {
-        lock.lock()
-        defer { lock.unlock() }
-        return body()
     }
 
     private static func json(_ door: PassDoor) -> Result {

@@ -18,10 +18,11 @@ Every control has a text label, and every status is written in words as well as 
 
 ## Set up this phone
 
-1. `GetPassConfig` (server) gives `Region` and `ClientId`.
-2. `GenerateChallenge` gives `CodeChallenge`.
-3. `CreatePassSession` (server) takes `CodeChallenge` and gives `SdkToken`.
-4. `Configure` takes `SdkToken`, `ClientId` and `Region`. All four steps sit in one client action, so `SdkToken` never reaches a screen variable.
-5. `FetchDoors`.
+1. `ClearConfiguration`, if `IsConfigured` is true. The credential may be the last person's.
+2. `GetPassConfig` (server) gives `Region` and `ClientId`.
+3. `GenerateChallenge` gives `CodeChallenge`.
+4. `CreatePassSession` (server) takes `CodeChallenge` and gives `SdkToken`.
+5. `Configure` takes `SdkToken`, `ClientId` and `Region`. These steps sit in one client action, so `SdkToken` never reaches a screen variable.
+6. `FetchDoors`.
 
 On any failure, stop and show the code. Do not retry in a loop.

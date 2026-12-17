@@ -1,7 +1,7 @@
 // Client action: ClearConfiguration
 // JavaScript node. Common outputs: Success (Boolean), ErrorCode (Text), ErrorMessage (Text).
 // Inputs: none. Outputs: none.
-// Call on sign-out and on user switch, before another Configure.
+// Call on sign-out, and before Configure when the credential may be another person's.
 // MABS exposes Capacitor plugins on window.CapacitorPlugins. window.Capacitor.Plugins is the plain Capacitor fallback.
 var plugin = (window.CapacitorPlugins && window.CapacitorPlugins.VerkadaPass) ||
   (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.VerkadaPass);
