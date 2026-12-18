@@ -1,7 +1,7 @@
 // Client action: FetchDoors
 // JavaScript node. Common outputs: Success (Boolean), ErrorCode (Text), ErrorMessage (Text).
 // Inputs: none. Outputs: DoorsJson (Text), Stale (Boolean).
-// After the node, deserialise DoorsJson into the action output Doors, a List of Door
+// The client action returns DoorsJson as it is. The app deserialises it into a List of its own structure Door
 // {Id Text, Name Text, Type Text, SectionName Text, BuildingId Text, FloorId Text, ImageUrl Text}.
 // ErrorCode PartialFetch comes with Success True: the doors are the last known list and Stale is True.
 // Call this before StartBle and RemoteUnlock each time the app runs.

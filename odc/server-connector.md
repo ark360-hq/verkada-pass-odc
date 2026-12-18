@@ -1,16 +1,32 @@
 # Build sheet: server connector
 
-How to build the server side in ODC Studio. `connector-reference/index.ts` is the same logic in TypeScript. Build it in an ODC app with server actions, not in the mobile library. The ODC steps come from OutSystems' documentation and have not been tried yet.
+How to build the finished server side in ODC Studio. `connector-reference/index.ts` is the same logic in TypeScript. Build it in an ODC app with server actions, not in the mobile library.
+
+## Coming from the developer guide
+
+The [developer guide](developer-guide.md) builds a cut-down version first: two of the four calls, and one fixed Verkada user. That version got an SDK token in the door test of 18 Dec 2026. This sheet replaces it. The rest of what is here comes from OutSystems' and Verkada's documentation and has not been tried in ODC.
+
+| In the guide's test version | Here |
+| --- | --- |
+| `VerkadaTestUserId` names the one Verkada user | The server finds the signed-in person by their [external ID](#external-id). Delete the setting |
+| Every set-up asks Verkada for a new API token | `GetCachedApiToken` keeps it for 25 minutes |
+| The host is typed into each method | One setting, `VerkadaRegion`, chooses the host |
+| Every failure from Verkada is `UpstreamRejected` | Each kind of failure has [its own code](#http-failures) |
+| `CreatePassSession` has no `HttpStatus` output. The status is in the message | `HttpStatus` is an output |
+| Nothing is recorded | An audit row for each request, and a limit for each person |
+| The `PassTester` role guards the action | Any signed-in person with an external ID in Verkada |
 
 ## Settings
 
 | Setting | Secret | Value |
 | --- | --- | --- |
-| `VerkadaApiKey` | **Yes** | A dedicated key with an expiry. Endpoints: Pass SDK, Access Control (Read/Write) and Core (Read-Only) |
+| `VerkadaApiKey` | **Yes** | A dedicated key with an expiry. Endpoints: Access Control (Read/Write) and Core (Read-Only). Command has no Pass SDK permission |
 | `VerkadaRegion` | No | `US`, `OHIO`, `EU`, `AU` or `GOV` |
 | `VerkadaClientId` | No | The app's bundle or package identifier |
 
-Choose the key's endpoints with care, because Verkada does not let you change them later. Its pages do not say which one covers the user look-up below. Core is the likely one, so try that call first. If your ODC app also creates people in Verkada, use a second key for that.
+Choose the key's endpoints with care, because Verkada does not let you change them later. The door test got an SDK token with a key that has Access Control. Verkada's pages do not say which endpoint covers the user look-up below. Core is the likely one, so try that call first. If your ODC app also creates people in Verkada, use a second key for that.
+
+Type the values into ODC Portal, on the app's **Configuration** tab under **Settings**, never into ODC Studio. Logic reads them as `Settings.VerkadaApiKey` and so on. [Part 1 of the guide](developer-guide.md#1-verkada-command) has the clicks to create the key.
 
 ## Data
 
@@ -23,7 +39,7 @@ Never add a token, key or code challenge to either.
 
 ## External ID
 
-The **external ID** is the only link between a person in ODC and their Verkada user. The server looks the person up by it and never creates them. Your ODC app, another system or an administrator can do that. The guide says [how, and what each person needs](developer-guide.md#people-in-verkada).
+The **external ID** is the only link between a person in ODC and their Verkada user. The server looks the person up by it and never creates them. Your ODC app, another system or an administrator can do that. The reference says [how, and what each person needs](reference.md#people-in-verkada).
 
 Any value works, as long as Verkada and ODC hold the same one. For example:
 
@@ -47,14 +63,14 @@ Host by region: `US` `https://api.verkada.com`, `OHIO` `https://api.oh.verkada.c
 
 | Call | Header | Body | Read from response |
 | --- | --- | --- | --- |
-| `POST {host}/token` | `x-api-key` | none | `token` |
+| `POST {host}/token` | `x-api-key` | Empty. It must be a POST. Verkada answers a GET with HTTP 403 | `token` |
 | `GET {host}/v2/core/users?external_id={externalId}` | `x-verkada-auth` | none | `user_id` |
 | `POST {host}/v2/access/user/pass/sdk_token` | `x-verkada-auth` | `user_id`, `code_challenge` | `sdk_token` |
 | `PUT {host}/v2/access/users/{user_id}/ble` | `x-verkada-auth` | `active` | `ble_unlock` |
 
 Consume the four as one REST API:
 
-1. In the **Headers** tab of each method, add its header. It becomes an input of the method.
+1. Give each method its header as an input parameter, as [part 5 of the guide](developer-guide.md#5-calls-to-verkada) does: **Send In** is **Header**, and **Name in Request** is the header's name. Paste example JSON for the request and the response. Do not use the **Test** tab with a real key.
 2. Set **On Before Request** to a new action. Assign `Request` to `CustomizedRequest`, then set `CustomizedRequest.BaseURL` to the host for `VerkadaRegion`. One setting then decides the region for the server and the phone.
 3. Set **On After Response** to a new action. Assign `Response` to `CustomizedResponse`. If `StatusCode` is not 200 to 299, raise a user exception, one for each row in [HTTP failures](#http-failures) and one for 401. Start its message with the status, so the handler can set `HttpStatus`.
 4. In the example response for the user look-up keep only `user_id`, so names, emails and phone numbers are dropped.
@@ -71,6 +87,8 @@ Verkada's token lasts 30 minutes. Keep it in memory only, with two private serve
 | `GetCachedApiToken` | Calls `GetApiToken` and nothing else. Set **Cache in Minutes** to 25 |
 
 Do not handle exceptions in either. If `GetCachedApiToken` returned a failure, ODC would keep that for 25 minutes too.
+
+In the guide, `GetApiToken` is the REST method. Here it is a server action that calls that method. If ODC does not take the same name twice, rename the method first, for example to `RequestApiToken`.
 
 ## CreatePassSession
 

@@ -6,7 +6,7 @@ This repository holds a Capacitor plugin for iOS and Android, the files to wrap 
 
 ## Status
 
-**v0.1.2 is a pre-release for MABS 12.1.** It is tested on a Mac with tools that match MABS 12.1. It has not yet been through an ODC build, or used with a phone and a reader. Release notes: [v0.1.2](docs/releases/v0.1.2.md).
+**v0.1.2 is a pre-release for MABS 12.1.** It is tested on a Mac with tools that match MABS 12.1. A first Android build from ODC has opened a door at a reader (18 Dec 2026). The full phone and reader test is not finished, and no iPhone has been tested at a door yet. Release notes: [v0.1.2](docs/releases/v0.1.2.md).
 
 | | iOS | Android |
 | --- | --- | --- |
@@ -17,23 +17,32 @@ The build picks the SDK version. There is nothing to set. MABS 13 is a beta and 
 
 **Known limits in v0.1.2**
 
-- **Android needs a GitHub token in ODC.** Verkada's Android package needs a GitHub login. The library takes it from a secret setting. This works on a Mac and is not yet tested in ODC.
+- **`StopBle` is not yet a proved off switch on Android.** In the first door test the reader still opened after it. When Bluetooth unlock must be off, use `ClearConfiguration`. The [reference](odc/reference.md#how-it-behaves) says more.
+- **Android needs a GitHub token in ODC.** Verkada's Android package needs a GitHub login. The library takes it from a secret setting, and the first ODC build used it that way. The source code download of an Android build holds the token, so keep that download secret.
 - **iOS SDK 0.5.3 is old.** It is the newest that MABS 12.1 can build. Bluetooth unlock with more than one phone for each person came in 1.0.3. After iOS closes the app, the phone needs a network connection before readers open again.
 
 ## Use it in ODC
 
-You need a Verkada organisation with Access and a compatible reader, a Verkada API key, and a phone on iOS 15 or Android 9 or later.
+You need an ODC organisation, a Verkada organisation with Access and a Verkada reader, a Verkada API key, and a phone on iOS 15 or Android 9 or later.
 
-Each person must already be in Verkada, with an [external ID](odc/server-connector.md#external-id) that ODC also holds. The server side finds them by it, so any system can create them. The guide lists [what each person needs](odc/developer-guide.md#people-in-verkada).
+**Start with the [developer guide](odc/developer-guide.md).** It is one numbered path from an empty ODC environment to a door that opens: the set-up in Verkada Command, the mobile library, a small test app with its server actions, the package, and the test at the door. Each test step says what the screen should show, and a table lists what to check when it does not.
 
-1. **Build the server side** from [odc/server-connector.md](odc/server-connector.md). It finds the signed-in person in Verkada by their external ID, then swaps the API key for a single-use token for them. Keep the key in a **secret** ODC setting, never in the mobile app.
-2. **Create the mobile library** from [odc/developer-guide.md](odc/developer-guide.md): one build action, one configuration, five settings, and a client action for each file in `odc/client-actions/`.
-3. **Set up the phone once per person.** Call `CheckPlugin`, `GetPassConfig`, `GenerateChallenge`, `CreatePassSession`, `Configure` and `FetchDoors`, then `RequestPermissions` and `StartBle`.
-4. **Unlock doors.** With Bluetooth running, the reader unlocks when the phone is in range. To unlock with a tap, call `RemoteUnlock` with a `DoorId` from `FetchDoors`.
-5. **Sign out** with `ClearConfiguration`. Also clear the phone when someone else signs in on it. The guide shows how to tell.
-6. **Build the app** with MABS 12.1 and Capacitor, leaving `spmPreview` off.
+| Page | Use it for |
+| --- | --- |
+| [odc/developer-guide.md](odc/developer-guide.md) | Your first door. Follow it in order |
+| [odc/reference.md](odc/reference.md) | Every client action and error code, the set-up order for a real app, permissions, and what a store release needs |
+| [odc/server-connector.md](odc/server-connector.md) | The finished server side. It finds each signed-in person in Verkada by their external ID |
+| [docs/setup-sdk-access.md](docs/setup-sdk-access.md) | How a build gets Verkada's SDK |
 
-The [developer guide](odc/developer-guide.md) has every step, the permissions each phone needs, and what to check if a build fails. The [demo app](odc/demo-app-spec.md) is one screen that tries everything.
+How it fits together:
+
+1. **A mobile library** wraps the plugin: one build action, one configuration, five settings, and a client action for each file in `odc/client-actions/`.
+2. **The server side** swaps the Verkada API key for a single-use token for one person. The key stays in a **secret** ODC setting, never in the mobile app.
+3. **The phone is set up once per person.** The app calls `CheckPlugin`, `GetPassConfig`, `GenerateChallenge`, `CreatePassSession`, `Configure` and `FetchDoors`, then `RequestPermissions` and `StartBle`.
+4. **Doors unlock.** With Bluetooth running, the reader unlocks when the phone is in range. To unlock with a tap, the app calls `RemoteUnlock` with a door's `Id` from `FetchDoors`.
+5. **Sign-out** calls `ClearConfiguration`. The app also clears the phone when someone else signs in on it.
+
+Each person must already be in Verkada. The guide's first test uses one test person. After that, the server side finds each person by an [external ID](odc/server-connector.md#external-id) that ODC also holds, so any system can create them. The reference lists [what each person needs](odc/reference.md#people-in-verkada).
 
 ## Client actions
 
@@ -45,7 +54,7 @@ Every action also returns `Success`, `ErrorCode` and `ErrorMessage`.
 | `IsConfigured` | | `IsConfigured` |
 | `GenerateChallenge` | | `CodeChallenge` |
 | `Configure` | `SdkToken`, `ClientId`, `Region` | |
-| `FetchDoors` | | `Doors`, `Stale` |
+| `FetchDoors` | | `DoorsJson`, `Stale` |
 | `RequestPermissions` | `Bluetooth`, `Location`, `Notifications` | `BluetoothStatus`, `LocationStatus`, `NotificationStatus` |
 | `GetPermissionStatus` | | The same three statuses |
 | `StartBle` | `NotificationTitle`, `NotificationText` (Android) | |
@@ -54,20 +63,11 @@ Every action also returns `Success`, `ErrorCode` and `ErrorMessage`.
 | `GetState` | | `BleState`, `IsConfigured`, `SdkLinked`, `LastErrorCode`, `LastErrorMessage` |
 | `ClearConfiguration` | | |
 
-## Common errors
+`DoorsJson` is a JSON list of doors. The app turns it into a list of its own `Door` structure.
 
-| `ErrorCode` | What to do |
-| --- | --- |
-| `PluginUnavailable` | You are in a browser or preview. Use a phone build. |
-| `SdkUnavailable` | The build left the Verkada SDK out. Check the build settings. |
-| `InvalidRegion` | Check `Region`. iOS refuses `OHIO` and `GOV`. |
-| `NotConfigured` | Run the set-up steps again. |
-| `MissingCodeVerifier` | Run `GenerateChallenge` and `Configure` in the same app session. |
-| `DoorNotFound`, `NotReady` | Call `FetchDoors` first in this app run. |
-| `PermissionDenied` | Ask the person to allow Bluetooth in the phone's settings. On Android 9 to 11, allow location. |
-| `PartialFetch` | Not a failure. The doors shown are the last known list. |
+## Errors
 
-The full list is in [src/errors.ts](src/errors.ts).
+Every action reports a failure in `ErrorCode`. The reference explains [every code](odc/reference.md#error-codes), and the guide lists [the failures seen in the first door test](odc/developer-guide.md#if-something-fails) with their causes. The source of the list is [src/errors.ts](src/errors.ts).
 
 ## Files
 
