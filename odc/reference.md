@@ -148,7 +148,9 @@ The plugin picks the newest Verkada SDK that MABS 12.1 can build. There is nothi
 
 - Build with MABS **12.1** and **Capacitor**. The plugin does not support Cordova. MABS 13 is a beta and is not supported yet.
 - The iOS build downloads its SDK from github.com with no login.
-- The Android build writes the GitHub token into `variables.gradle` in the generated project, not into the app. Treat the source code download of an Android build as secret.
+- ODC builds for the iOS Simulator with no signing files. To build for an iPhone it needs signing files from a paid Apple Developer Program membership, with a provisioning profile created by hand. It refuses a profile that Xcode made, with `OS-MABS-SIG-40017`, and a free Apple account has no other kind. With a free account, build ODC's source code on a Mac. [The guide](developer-guide.md#8-odc-portal) has the steps and says what each way has proved.
+- A build of ODC's source code on a Mac takes the SDK that suits Xcode's Swift version: 0.5.3 when Swift is older than 6.3, as on MABS 12.1, and 1.0.5 from Swift 6.3.
+- If the app has the GitHub token setting, the source code download of any build holds the token in clear text. An iOS download had it in `outsystems.config.json`, and the Android build writes it into `variables.gradle` in the generated project. The token is not in the app. An iOS download also holds a built copy of Verkada's SDK. Treat every source code download as secret, and keep it out of every repository.
 - A change to the plugin, a permission or a build setting needs a new app package. An over-the-air update does not carry it.
 - A build with `VERKADA_PASS_STUB` set leaves Verkada's SDK out. It runs, and `CheckPlugin` reports `SdkLinked` false.
 

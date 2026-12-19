@@ -2,7 +2,7 @@
 
 One path, in order, from an empty ODC environment to a phone that opens a Verkada door. Follow it from top to bottom. It is for plugin v0.1.2 and MABS 12.1 (SPEC-0004). MABS 13 is a beta and is not supported yet.
 
-You build a mobile library that wraps the plugin, and a small test app with one screen. On 18 Dec 2026 an Android phone opened a door at a reader this way, by tap and by Bluetooth. Steps marked **not proved** were not part of that test. Every step for the `PassTester` role is one of them. So is every iPhone step: no iPhone has had an ODC build or a door test yet.
+You build a mobile library that wraps the plugin, and a small test app with one screen. On 18 Dec 2026 an Android phone opened a door at a reader this way, by tap and by Bluetooth. Steps marked **not proved** were not part of that test. Every step for the `PassTester` role is one of them. So is every iPhone step at the door: an iPhone has run the test app ([part 8](#8-odc-portal)), but no door result from an iPhone is recorded yet.
 
 | Part | You end with |
 | --- | --- |
@@ -24,7 +24,7 @@ Two more pages: [reference.md](reference.md) lists every action, error code and 
 
 - **ODC.** An organisation where you can create a library and an app, release a library, create mobile packages, and in ODC Portal change an app's settings and give an account a role. ODC Studio installed.
 - **Verkada.** An organisation with Access, a Verkada reader on a test door, and an Org Admin. Only an Org Admin can create an API key. In the door test, Verkada did not have to turn anything on for the organisation first. The test also needs a person with an email address, and an access group and an access level to give them the door. Part 1 uses ones you already have. Verkada's help pages say how to create them.
-- **A phone.** Android 9 or later for the first test. An iPhone needs iOS 15 or later and your Apple signing files.
+- **A phone.** Android 9 or later for the first test. An iPhone needs iOS 15 or later. For ODC to build for an iPhone you also need a paid Apple Developer Program membership. With a free Apple account you can build ODC's source code on a Mac instead ([part 8](#8-odc-portal)).
 - **For Android, a GitHub account.** The build downloads Verkada's Android SDK from GitHub, which asks for a login.
 
 Three secrets pass through your hands. Each has one home.
@@ -327,11 +327,34 @@ Replace the token here before it expires. Create a new package each time you cha
 8. While the package builds, go back to **Configuration** > **Settings** and give `VerkadaClientId` the **App identifier** from step 7, for example `com.example.passdemo`. It is a name that tells Verkada which app is calling, and the door test used the app's identifier.
 9. When the build finishes, install the package on the phone from its download link, over any older copy. If the phone blocks the install, allow installs from unknown sources in its settings.
 
-For an iPhone, choose **Create iOS package** with the **Development** build type and your Apple signing files. OutSystems' page *Create mobile app package* has the steps. This is **not proved**: no iOS build from ODC is recorded.
+**An iPhone.** In step 7, click **Create iOS package** in place of the Android one. There are three ways to run the app on iOS.
 
-For a first iOS check with no certificate, choose the **Simulator** build type. It runs on a Mac with Xcode: drag the `.app` onto the iOS Simulator to install it. That is enough to try **Check plugin**. The Simulator has no Bluetooth.
+| Way | It needs | Proved |
+| --- | --- | --- |
+| **Simulator** build type | A Mac with Xcode. No certificate and no profile | Yes. ODC built it on MABS 12.1, and on 18 Dec 2026 **Check plugin** passed in the iOS Simulator |
+| **Development** build type | A paid Apple Developer Program membership, an Apple development certificate, and a development provisioning profile that you create by hand on Apple's developer site | **Not proved.** No phone package from ODC is recorded |
+| ODC's source code, built with Xcode on your Mac | A Mac with Xcode, Node.js and CocoaPods, and an Apple account. A free account will do | Yes, once. On 18 Dec 2026 the test app ran on an iPhone this way, with a free account |
 
-**Treat the source code download of an Android build as secret.** The build writes the GitHub token into `variables.gradle` in the generated project, and that file is in the download. The token is not in the app. The build log did not show the token in the door test.
+**Simulator.** The package is a `.zip` with `App.app` inside. It runs on a Mac with Xcode: drag `App.app` onto the iOS Simulator to install it. That is enough to try **Check plugin**. The Simulator has no Bluetooth.
+
+**Development.** OutSystems' page *Create mobile app package* has the steps. ODC signs the app with the certificate and the profile you upload, so the profile must be one you created yourself, in **Certificates, Identifiers & Profiles** on Apple's developer site. Apple opens that part of its site to paid members only. A profile that Xcode made will not do: ODC stops with `OS-MABS-SIG-40017`, "Signing settings require a manually managed profile". A free Apple account has no other kind. Apple's page *Developer account overview* says Xcode manages a free account's profiles.
+
+**With a free Apple account**, build ODC's source code on a Mac. OutSystems' page *Using the Capacitor source code* has this route, for MABS 12 and later.
+
+1. Create a package with the **Simulator** build type.
+2. On that package, click the three dots beside **Package**, then **Source code**. OutSystems' page lists the packages under **View history**.
+3. Unpack the download, a `.tar.gz`, into an empty folder that is in no repository. In that folder, run `npm install`.
+4. In its `ios/App` folder, run `pod install`. OutSystems' page says the pods come installed, but the copy of Verkada's SDK that the build links does not. The plugin downloads it during `pod install`.
+5. Open `ios/App/App.xcworkspace` in Xcode. Select the **App** target, and under **Signing & Capabilities** set your **Team**. Connect the iPhone, pick it, and run. The iPhone needs Developer Mode on. Apple's page *Enabling Developer Mode on a device* has the steps.
+6. The first time, the iPhone will not open the app. On the phone, go to **Settings** > **General** > **VPN & Device Management**, tap the entry for your Apple account, and trust it. Then open the app.
+
+On 18 Dec 2026 these steps put the test app on an iPhone 16 Pro. Steps 3 to 5 were run from the command line, with `npm install --ignore-scripts`, `pod install`, `xcodebuild` and `xcrun devicectl`, not in Xcode's window.
+
+- **Xcode's Swift version picks the SDK.** `pod install` takes Verkada's SDK 0.5.3 when Swift is older than 6.3, as on MABS 12.1, and 1.0.5 from Swift 6.3. Only 0.5.3 has run on an iPhone. `xcrun swift --version` shows which Swift you have. To match ODC on a Mac with a newer Xcode, select an Xcode that has Swift 6.2 for `pod install` and for the build.
+- **A free account's install lasts 7 days at most.** Apple's page *Developer account overview* says the profile expires 7 days after it is issued, and the app must then be built and installed again. It also allows a free account up to 3 devices, and up to 3 apps on a device.
+- **This is a test route, not a package from ODC.** It puts your app and the plugin on an iPhone. It does not show ODC signing one. OutSystems' page says the source code is for inspection and debugging, and that changes to it do not go back to ODC.
+
+**Treat the source code download of any build as secret.** If the app has the GitHub token of part 2, the download holds it in clear text. The iOS download checked on 18 Dec 2026 had it in `outsystems.config.json` at its top level, though an iOS build does not use the token. The Android build writes it into `variables.gradle` in the generated project. The token is not in the app. The build log did not show the token in the door test. An iOS download also holds Verkada's SDK, inside the built app that comes with it. Keep every download out of every repository.
 
 Create a new package after any change to the plugin, a permission or a build setting. An over-the-air update does not carry those.
 
@@ -363,6 +386,7 @@ The text on the screen names the call that failed, then the error code, then the
 | The build cannot find the plugin | `PluginSource` | Check the address and the tag in the library's extensibility settings |
 | The Android build stops at "needs a GitHub token" | `VerkadaGitHubToken` has no value in ODC Portal, or the build action did not run | Part 8, step 5. Check `buildAction.json` is a resource with **Deploy to Target Directory** |
 | The Android build stops with HTTP 401 from `maven.pkg.github.com` | The token is wrong, expired, or lacks `read:packages` | Make a new token and enter it in ODC Portal |
+| The iOS build stops with `OS-MABS-SIG-40017` | The provisioning profile was made by Xcode. That is the only kind a free Apple account has | Part 8, under **An iPhone** |
 | `Plugin: missing` | You are in a browser or the ODC preview, or the package was built with Cordova, or before the app used the library | Create a new package with **Capacitor** and install it |
 | `Plugin: available \| SDK: not linked` | The build left Verkada's SDK out. That happens only when a build sets `VERKADA_PASS_STUB` or `verkadaPassStub`, and nothing in this guide sets them | Take `buildAction.json` and the JSON in part 3 again, unchanged, and create a new package |
 | After sign-in the `PassTest` screen does not show, or `CreatePassSession: NotAuthorised` | Your account does not have `PassTester` for this stage, or it got the role after you signed in | Part 8, steps 3 and 4. Then sign out and in. The test screen has no sign-out button, so clear the app's storage in the phone's settings, or delete the app and install it again |
