@@ -2,7 +2,7 @@
 
 One path, in order, from an empty ODC environment to a phone that opens a Verkada door. Follow it from top to bottom. It is for plugin v0.1.2 and MABS 12.1 (SPEC-0004). MABS 13 is a beta and is not supported yet.
 
-You build a mobile library that wraps the plugin, and a small test app with one screen. On 18 Dec 2026 an Android phone opened a door at a reader this way, by tap and by Bluetooth. Steps marked **not proved** were not part of that test. Every step for the `PassTester` role is one of them. So is every iPhone step at the door: an iPhone has run the test app ([part 8](#8-odc-portal)), but no door result from an iPhone is recorded yet.
+You build a mobile library that wraps the plugin, and a small test app with one screen. On 18 Dec 2026 an Android phone opened a door at a reader this way, by tap and by Bluetooth. On 21 Dec 2026 an iPhone did the same, on a Development package that ODC built. Steps marked **not proved** were not part of those tests. Every step for the `PassTester` role is one of them. So are **Stop Bluetooth unlock** and **Clear this phone** on the iPhone, and a locked iPhone at the reader.
 
 | Part | You end with |
 | --- | --- |
@@ -332,7 +332,7 @@ Replace the token here before it expires. Create a new package each time you cha
 | Way | It needs | Proved |
 | --- | --- | --- |
 | **Simulator** build type | A Mac with Xcode. No certificate and no profile | Yes. ODC built it on MABS 12.1, and on 18 Dec 2026 **Check plugin** passed in the iOS Simulator |
-| **Development** build type | A paid Apple Developer Program membership, an Apple development certificate, and a development provisioning profile that you create by hand on Apple's developer site | **Not proved.** No phone package from ODC is recorded |
+| **Development** build type | A paid Apple Developer Program membership, an Apple development certificate, and a development provisioning profile that you create by hand on Apple's developer site | Yes. On 21 Dec 2026 ODC built it, the IPA installed, the app opened, and the iPhone opened a door by tap and by Bluetooth |
 | ODC's source code, built with Xcode on your Mac | A Mac with Xcode, Node.js and CocoaPods, and an Apple account. A free account will do | Yes, once. On 18 Dec 2026 the test app ran on an iPhone this way, with a free account |
 
 **Simulator.** The package is a `.zip` with `App.app` inside. It runs on a Mac with Xcode: drag `App.app` onto the iOS Simulator to install it. That is enough to try **Check plugin**. The Simulator has no Bluetooth.
@@ -376,6 +376,7 @@ Turn on the phone's Bluetooth. On Android, turn on its Location setting too.
 - `Notif` reads `notApplicable` on an iPhone and on Android 12 or earlier. That is a pass.
 - Tap **Set up this phone** each time the app starts. **Unlock** needs the doors loaded in the same run of the app, and so does **Turn on Bluetooth unlock** on an iPhone.
 - **After step 7 the reader may still open the door on Android.** It did in the door test. `StopBle` is not yet a proved off switch there, and [the reference](reference.md#how-it-behaves) has the detail. Step 8 is the way to be sure Bluetooth unlock is off. After it, the phone needs set-up again before the next unlock.
+- Steps 2 to 6 passed on Android on 18 Dec 2026, and on an iPhone on 21 Dec 2026 with an ODC Development package. Steps 7 and 8 on the iPhone, and a locked iPhone at the reader, were not run.
 
 ## If something fails
 

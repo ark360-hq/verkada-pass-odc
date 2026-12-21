@@ -6,7 +6,7 @@ This repository holds a Capacitor plugin for iOS and Android, the files to wrap 
 
 ## Status
 
-**v0.1.2 is a pre-release for MABS 12.1.** It is tested on a Mac with tools that match MABS 12.1. A first Android build from ODC has opened a door at a reader (18 Dec 2026). An iOS Simulator build from ODC loaded the plugin and Verkada's SDK, and the same app ran on an iPhone once its source code was built on a Mac (18 Dec 2026). The full phone and reader test is not finished, and no iPhone result at a door is recorded yet. Release notes: [v0.1.2](docs/releases/v0.1.2.md).
+**v0.1.2 is a pre-release for MABS 12.1.** It is tested on a Mac with tools that match MABS 12.1. An Android Debug build from ODC opened a door at a reader on 18 Dec 2026, by tap and by Bluetooth. An iOS Development package from ODC opened a door on an iPhone on 21 Dec 2026, by tap and by Bluetooth. That is the MVP success test: configure, list doors, tap unlock, and Bluetooth proximity, on both phones. Later steps of the phone script were not run, and this release closes at that state. Release notes: [v0.1.2](docs/releases/v0.1.2.md).
 
 | | iOS | Android |
 | --- | --- | --- |
@@ -19,7 +19,7 @@ The build picks the SDK version. There is nothing to set. MABS 13 is a beta and 
 
 - **`StopBle` is not yet a proved off switch on Android.** In the first door test the reader still opened after it. When Bluetooth unlock must be off, use `ClearConfiguration`. The [reference](odc/reference.md#how-it-behaves) says more.
 - **Android needs a GitHub token in ODC.** Verkada's Android package needs a GitHub login. The library takes it from a secret setting, and the first ODC build used it that way. The source code download of any build holds the token, iOS included, so keep those downloads secret.
-- **ODC needs a paid Apple membership to build for an iPhone.** It refuses the provisioning profile of a free Apple account. The Simulator build type needs no signing files, and the [developer guide](odc/developer-guide.md#8-odc-portal) has a free way onto an iPhone. No phone package from ODC is recorded yet.
+- **ODC needs a paid Apple membership to build for an iPhone.** It refuses the provisioning profile of a free Apple account. The Simulator build type needs no signing files, and the [developer guide](odc/developer-guide.md#8-odc-portal) has a free way onto an iPhone. On 21 Dec 2026 ODC built a Development package with a profile made by hand, and that package ran on an iPhone.
 - **iOS SDK 0.5.3 is old.** It is the newest that MABS 12.1 can build. Bluetooth unlock with more than one phone for each person came in 1.0.3. After iOS closes the app, the phone needs a network connection before readers open again.
 
 ## Use it in ODC
