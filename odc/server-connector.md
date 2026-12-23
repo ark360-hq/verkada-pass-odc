@@ -10,9 +10,9 @@ No session has read the released library. What this page says about it comes fro
 | --- | --- |
 | REST methods | `GetApiToken`, `GetUserByExternalId`, `CreateSdkToken` |
 | Server actions | `GetPassConfig`, and `CreatePassSession` with the inputs `CodeChallenge` and `ExternalId` and the outputs `SdkToken`, `Success`, `ErrorCode`, `ErrorMessage` and `HttpStatus`. Every path that fails sets all five |
-| User exceptions | `VerkadaUnauthorized`, `VerkadaUserNotFound`, `VerkadaRateLimited`, `VerkadaUnavailable`, `VerkadaRejected`. `VerkadaUnauthorized` becomes `UpstreamRejected` |
+| User exceptions | `VerkadaUnauthorized`, `VerkadaUserNotFound`, `VerkadaRateLimited`, `VerkadaUnavailable`, `VerkadaRejected`. `VerkadaUnauthorized` becomes `UpstreamUnauthorized` |
 | Settings | `VerkadaApiKey` (secret), `VerkadaRegion`, `VerkadaClientId`. Each app that uses the library sets its own values |
-| Error codes | `NotAuthorised`, `InvalidChallenge`, `UserNotMapped`, `RateLimited`, `UpstreamUnavailable`, `UpstreamRejected`, `NetworkError` |
+| Error codes | `NotAuthorised`, `InvalidChallenge`, `UserNotMapped`, `UpstreamUnauthorized`, `RateLimited`, `UpstreamUnavailable`, `UpstreamRejected`, `NetworkError` |
 | The fixed test user | Gone. There is no `VerkadaTestUserId` setting |
 
 **The app supplies the external ID, from the server.** The library cannot know where an app keeps it. So the app has one server action of its own that reads the external ID of the signed-in person and calls `CreatePassSession`. That action takes the code challenge from the phone and nothing else. Never call `CreatePassSession` from a client action, and never pass it a value that the phone sent.
@@ -24,7 +24,7 @@ Each of these is in the TypeScript reference and not in the library. An app that
 | Not in the library | What it means | To add it |
 | --- | --- | --- |
 | A kept API token | Every set-up asks Verkada for a new API token | [API token](#api-token) |
-| A second try after HTTP 401 | A 401 comes back as `UpstreamRejected` | [API token](#api-token) |
+| A second try after HTTP 401 | A refused key comes back as `UpstreamUnauthorized` | [API token](#api-token) |
 | An audit row and a limit for each person | A library cannot keep data. OutSystems' page *Libraries* says so | An entity in the app, written by the app's own server action. [Data](#data) |
 | `SetBleUnlock` | Not built, under that name or as `SetUserBle`. An administrator turns a person's Bluetooth unlock on or off in Verkada Command | [SetBleUnlock](#setbleunlock) |
 
@@ -134,7 +134,21 @@ In the library. Needs a signed-in user. Returns `Region` and `ClientId`. Never r
 | 404 from the user look-up | `UserNotMapped` |
 | 429 | `RateLimited`, with no retry |
 | 500 to 599 | `UpstreamUnavailable` |
-| Any other failure, including a 401 | `UpstreamRejected` |
+| Verkada refuses the API key | `UpstreamUnauthorized` in the released library. `UpstreamRejected` in the TypeScript reference and in the guide's own handler |
+| Any other failure | `UpstreamRejected` |
+
+Which statuses raise the library's `VerkadaUnauthorized` exception has not been confirmed. 401 and 403 are the likely ones.
+
+In the released library, `HttpStatus` is a fixed number that each exception handler sets. It is not always the status Verkada sent.
+
+| `ErrorCode` | `HttpStatus` |
+| --- | --- |
+| `UpstreamUnauthorized` | 403 |
+| `RateLimited` | 429 |
+| `UserNotMapped` | 404 |
+| `UpstreamRejected` | 0 |
+| `UpstreamUnavailable` | 0 |
+| `NotAuthorised`, `InvalidChallenge`, `NetworkError` | 0. Not confirmed by the owner |
 
 ODC does not follow redirects, so a status from 300 to 399 is a failure too. Put Verkada's `error_code` and `message` in `ErrorMessage`. Never put a token or key there.
 
@@ -145,4 +159,4 @@ With a real organisation and key. None of these four has been run against the re
 1. A signed-in user gets an `SdkToken`. A user whose external ID is empty, or not in Verkada, gets `UserNotMapped`.
 2. The client action cannot choose the Verkada user. It comes from the signed-in session.
 3. The API key, the API token and the `SdkToken` appear in no log or trace in ODC Portal.
-4. A wrong API key gives `UpstreamRejected`. With the right key back, the next sign-in works.
+4. A wrong API key gives `UpstreamUnauthorized` in the released library, and `UpstreamRejected` in the TypeScript reference. With the right key back, the next sign-in works.

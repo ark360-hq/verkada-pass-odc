@@ -45,7 +45,7 @@ The library holds the server side too. Both actions are public, and both need a 
 
 The library has three settings, `VerkadaApiKey` (secret), `VerkadaRegion` and `VerkadaClientId`. Each app that uses it sets its own values in ODC Portal, on the app's **Configuration** tab under **Settings**.
 
-Inside, the library calls three REST methods: `GetApiToken`, `GetUserByExternalId` and `CreateSdkToken`. It raises five user exceptions of its own, `VerkadaUnauthorized`, `VerkadaUserNotFound`, `VerkadaRateLimited`, `VerkadaUnavailable` and `VerkadaRejected`, and `CreatePassSession` turns them into the codes below. `VerkadaUnauthorized` and `VerkadaRejected` both become `UpstreamRejected`. It keeps no API token between calls, and does not ask again after an HTTP 401. [The build sheet](server-connector.md) has the detail, and what the library leaves out.
+Inside, the library calls three REST methods: `GetApiToken`, `GetUserByExternalId` and `CreateSdkToken`. It raises five user exceptions of its own, `VerkadaUnauthorized`, `VerkadaUserNotFound`, `VerkadaRateLimited`, `VerkadaUnavailable` and `VerkadaRejected`, and `CreatePassSession` turns them into the codes below. `VerkadaUnauthorized` becomes `UpstreamUnauthorized`, and `VerkadaRejected` becomes `UpstreamRejected`. It keeps no API token between calls, and does not ask again after an HTTP 401. [The build sheet](server-connector.md) has the detail, and what the library leaves out.
 
 ## Error codes
 
@@ -79,9 +79,23 @@ The list in [src/errors.ts](../src/errors.ts) is the source. A newer build may a
 | `NotAuthorised` | Nobody is signed in | Sign in, then run set-up again |
 | `InvalidChallenge` | The code challenge is not 43 to 128 characters of letters, numbers, `-` and `_` | Send the output of `GenerateChallenge` unchanged |
 | `ConfigurationError` | The API key or the region setting has no value. Only the [TypeScript reference](../connector-reference/index.ts) returns this. The released library does not | Set them in ODC Portal |
+| `UpstreamUnauthorized` | Verkada refused the API key. The library's `VerkadaUnauthorized` exception gives this code. Only the released library returns it. The plugin and the TypeScript reference do not have it | Check `VerkadaApiKey`, its expiry, its permissions and its region in ODC Portal. The person on the phone cannot fix it |
 | `UserNotMapped` | The signed-in person has no external ID in ODC, or Verkada answered the look-up with HTTP 404. A 404 means the external ID is not set on any person in Verkada | Set the external ID on the person in Verkada, exactly as ODC holds it |
 
-The released library's `CreatePassSession` returns seven codes: `NotAuthorised`, `InvalidChallenge` and `UserNotMapped` from this table, and `RateLimited`, `NetworkError`, `UpstreamUnavailable` and `UpstreamRejected` with the meanings above. The TypeScript reference also returns `InvalidRegion`.
+The released library's `CreatePassSession` returns eight codes: `NotAuthorised`, `InvalidChallenge`, `UpstreamUnauthorized` and `UserNotMapped` from this table, and `RateLimited`, `NetworkError`, `UpstreamUnavailable` and `UpstreamRejected` with the meanings above. The TypeScript reference also returns `InvalidRegion`.
+
+**`HttpStatus` is a value the library sets, not always the status Verkada sent.** Each exception handler in `CreatePassSession` sets a fixed number, so use `ErrorCode` to decide what to do, and `HttpStatus` only as a hint. A 0 means the handler sets none.
+
+| `ErrorCode` | `HttpStatus` |
+| --- | --- |
+| `UpstreamUnauthorized` | 403 |
+| `RateLimited` | 429 |
+| `UserNotMapped` | 404 |
+| `UpstreamRejected` | 0 |
+| `UpstreamUnavailable` | 0 |
+| `NotAuthorised`, `InvalidChallenge`, `NetworkError` | 0. Not confirmed by the owner |
+
+The owner gave these values on 23 Dec 2026. No session has read them in ODC Studio.
 
 **From Verkada's SDK, under its own names**
 
