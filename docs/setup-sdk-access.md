@@ -14,8 +14,11 @@ The plugin holds wrapper code only. Each build downloads the SDK from Verkada's 
 | --- | --- | --- |
 | Used | On the phone, at run time | On the build machine, at build time |
 | Purpose | Gives one worker's phone its credential | Downloads the Android SDK |
-| Comes from | The server action `CreatePassSession`, which calls Verkada's API | A GitHub account |
+| Comes from | The server action `CreatePassSession`, which calls Verkada's API | The GitHub account of the developer who builds the app |
+| Platforms | iOS and Android | Android only. The iOS build downloads its SDK with no login |
 | Life | Single use, a few minutes | As set on GitHub |
+
+It is the developer's own GitHub token: the developer who builds the app signs in to GitHub with it, so the build can read Verkada's Android package, which is public but asks for a login. It is not the plugin author's token. It ends up in every source code download of the app, so replace it when it expires.
 
 Neither goes in this repository. The Verkada API key is a third secret. It stays in an ODC secret setting on the server.
 

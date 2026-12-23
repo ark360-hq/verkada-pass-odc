@@ -22,6 +22,9 @@ ios/VerkadaSDK/
 *.aar
 *.jar
 
+# Exported ODC files. SPEC-0004: the repo holds text sources only.
+*.oml
+
 # Native build output
 android/.gradle/
 android/build/
