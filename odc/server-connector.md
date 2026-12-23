@@ -24,7 +24,7 @@ Each of these is in the TypeScript reference and not in the library. An app that
 | Not in the library | What it means | To add it |
 | --- | --- | --- |
 | A kept API token | Every set-up asks Verkada for a new API token | [API token](#api-token) |
-| A second try after HTTP 401 | A refused key comes back as `UpstreamUnauthorized` | [API token](#api-token) |
+| A second try after HTTP 401 | A 401 or a 403 comes back as `UpstreamUnauthorized` | [API token](#api-token) |
 | An audit row and a limit for each person | A library cannot keep data. OutSystems' page *Libraries* says so | An entity in the app, written by the app's own server action. [Data](#data) |
 | `SetBleUnlock` | Not built, under that name or as `SetUserBle`. An administrator turns a person's Bluetooth unlock on or off in Verkada Command | [SetBleUnlock](#setbleunlock) |
 
@@ -86,7 +86,7 @@ The library consumes the first three as one REST API. The fourth is for `SetBleU
 
 1. Give each method its header as an input parameter, as [part 4 of the guide](developer-guide.md#4-calls-to-verkada) does: **Send In** is **Header**, and **Name in Request** is the header's name. Paste example JSON for the request and the response. Do not use the **Test** tab with a real key.
 2. Optional. The guide types the host into each method instead. Set **On Before Request** to a new action. Assign `Request` to `CustomizedRequest`, then set `CustomizedRequest.BaseURL` to the host for `VerkadaRegion`. One setting then decides the region for the server and the phone.
-3. One way to tell the failures apart. Set **On After Response** to a new action. Assign `Response` to `CustomizedResponse`. If `StatusCode` is not 200 to 299, raise a user exception, one for each row in [HTTP failures](#http-failures) and one for 401. Start its message with the status, so the handler can tell them apart.
+3. One way to tell the failures apart. Set **On After Response** to a new action. Assign `Response` to `CustomizedResponse`. If `StatusCode` is not 200 to 299, raise a user exception, one for each row in [HTTP failures](#http-failures). The released library does this in one action shared by its three methods.
 4. In the example response for the user look-up keep only `user_id`, so names, emails and phone numbers are dropped.
 
 ODC traces record the method, URL, status and time of each call, not the headers or body. The URL of the `ble` call holds the Verkada user id, and the look-up URL holds the external ID. Never pass a token, key or code challenge to `LogMessage`.
@@ -110,9 +110,9 @@ Inputs `CodeChallenge` and `ExternalId`. Outputs `SdkToken`, `Success`, `ErrorCo
 
 1. No signed-in user: `NotAuthorised`. The check is `GetUserId() <> NullTextIdentifier()`.
 2. `CodeChallenge` does not match `^[A-Za-z0-9_-]{43,128}$`: `InvalidChallenge`. The library checks it with `Length` and `Regex_Replace`.
-3. `ExternalId` is empty: `UserNotMapped`, with no call to Verkada.
+3. `ExternalId` is empty: `UserNotMapped` with `HttpStatus` 0, and no call to Verkada.
 4. Ask Verkada for an API token, with the key from the secret setting.
-5. Ask Verkada for the user with that external ID. HTTP 404: `UserNotMapped`.
+5. Ask Verkada for the user with that external ID. HTTP 404: `UserNotMapped` with `HttpStatus` 404.
 6. Ask for the SDK token with that person's `user_id`. Verkada ties the token to them.
 7. Return `SdkToken` and nothing else from Verkada.
 
@@ -128,27 +128,34 @@ In the library. Needs a signed-in user. Returns `Region` and `ClientId`. Never r
 
 ## HTTP failures
 
-| Response | `ErrorCode` |
-| --- | --- |
-| None. ODC raises its own exception | `NetworkError` |
-| 404 from the user look-up | `UserNotMapped` |
-| 429 | `RateLimited`, with no retry |
-| 500 to 599 | `UpstreamUnavailable` |
-| Verkada refuses the API key | `UpstreamUnauthorized` in the released library. `UpstreamRejected` in the TypeScript reference and in the guide's own handler |
-| Any other failure | `UpstreamRejected` |
+The library's REST API has one **On After Response** action, shared by `GetApiToken`, `GetUserByExternalId` and `CreateSdkToken`. It checks the status in this order, and `CreatePassSession` has one exception handler for each exception and one for **All Exceptions**.
 
-Which statuses raise the library's `VerkadaUnauthorized` exception has not been confirmed. 401 and 403 are the likely ones.
+| Verkada answers | The library raises | `ErrorCode` |
+| --- | --- | --- |
+| 200 to 299 | Nothing. The response passes through | none |
+| 401 or 403 | `VerkadaUnauthorized` | `UpstreamUnauthorized` |
+| 404 | `VerkadaUserNotFound` | `UserNotMapped` |
+| 429 | `VerkadaRateLimited` | `RateLimited` |
+| 500 and above | `VerkadaUnavailable` | `UpstreamUnavailable` |
+| Anything else, such as 400, 409, 422 or a redirect | `VerkadaRejected` | `UpstreamRejected` |
+| Nothing, or any other exception | None. The **All Exceptions** handler takes it | `NetworkError` |
 
-In the released library, `HttpStatus` is a fixed number that each exception handler sets. It is not always the status Verkada sent.
+Because the action is shared, a 404 from any of the three calls gives `UserNotMapped`, not only one from the look-up. The TypeScript reference and the guide's own handler answer 401 and 403 with `UpstreamRejected`.
+
+In the released library, `HttpStatus` is a value the library sets. It is not always the status Verkada sent. Only two handlers set a status.
 
 | `ErrorCode` | `HttpStatus` |
 | --- | --- |
-| `UpstreamUnauthorized` | 403 |
+| `UserNotMapped`, when Verkada answered 404 | 404 |
+| `UserNotMapped`, when no external ID was given | 0 |
 | `RateLimited` | 429 |
-| `UserNotMapped` | 404 |
-| `UpstreamRejected` | 0 |
-| `UpstreamUnavailable` | 0 |
-| `NotAuthorised`, `InvalidChallenge`, `NetworkError` | 0. Not confirmed by the owner |
+| `UpstreamUnauthorized` | 0. It covers both 401 and 403 |
+| `UpstreamUnavailable`, `UpstreamRejected`, `NetworkError` | 0 |
+| `NotAuthorised`, `InvalidChallenge` | 0 |
+
+`NotAuthorised`, `InvalidChallenge` and the empty `ExternalId` are Assigns in the main flow, not exceptions. The message for the last is "No external ID was given for the signed-in person."
+
+The owner confirmed the 0 for `NetworkError`, `UpstreamUnavailable` and `UpstreamRejected` on 23 Dec 2026. The checks, the handlers and the 0 for an empty external ID were read from the owner's screenshots of the library that day. The 403 beside 401, and the 0 for `UpstreamUnauthorized`, are the owner's final edits as reported: no session has seen them in ODC Studio, and no test of them is recorded.
 
 ODC does not follow redirects, so a status from 300 to 399 is a failure too. Put Verkada's `error_code` and `message` in `ErrorMessage`. Never put a token or key there.
 

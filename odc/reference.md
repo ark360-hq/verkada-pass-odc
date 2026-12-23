@@ -79,23 +79,25 @@ The list in [src/errors.ts](../src/errors.ts) is the source. A newer build may a
 | `NotAuthorised` | Nobody is signed in | Sign in, then run set-up again |
 | `InvalidChallenge` | The code challenge is not 43 to 128 characters of letters, numbers, `-` and `_` | Send the output of `GenerateChallenge` unchanged |
 | `ConfigurationError` | The API key or the region setting has no value. Only the [TypeScript reference](../connector-reference/index.ts) returns this. The released library does not | Set them in ODC Portal |
-| `UpstreamUnauthorized` | Verkada refused the API key. The library's `VerkadaUnauthorized` exception gives this code. Only the released library returns it. The plugin and the TypeScript reference do not have it | Check `VerkadaApiKey`, its expiry, its permissions and its region in ODC Portal. The person on the phone cannot fix it |
-| `UserNotMapped` | The signed-in person has no external ID in ODC, or Verkada answered the look-up with HTTP 404. A 404 means the external ID is not set on any person in Verkada | Set the external ID on the person in Verkada, exactly as ODC holds it |
+| `UpstreamUnauthorized` | Verkada answered 401 or 403: the API key is missing, wrong or expired, or lacks a permission the call needs. The library's `VerkadaUnauthorized` exception gives this code. Only the released library returns it. The plugin and the TypeScript reference do not have it | Check `VerkadaApiKey`, its expiry, its permissions and its region in ODC Portal. The person on the phone cannot fix it |
+| `UserNotMapped` | The signed-in person has no external ID in ODC, or Verkada answered HTTP 404. A 404 from the look-up means the external ID is not set on any person in Verkada. The library gives this code for a 404 from any of its three calls, so a misspelt address in a REST method shows the same way | Set the external ID on the person in Verkada, exactly as ODC holds it. `HttpStatus` tells the two cases apart: 0 when no external ID was given, 404 when Verkada answered |
 
 The released library's `CreatePassSession` returns eight codes: `NotAuthorised`, `InvalidChallenge`, `UpstreamUnauthorized` and `UserNotMapped` from this table, and `RateLimited`, `NetworkError`, `UpstreamUnavailable` and `UpstreamRejected` with the meanings above. The TypeScript reference also returns `InvalidRegion`.
 
-**`HttpStatus` is a value the library sets, not always the status Verkada sent.** Each exception handler in `CreatePassSession` sets a fixed number, so use `ErrorCode` to decide what to do, and `HttpStatus` only as a hint. A 0 means the handler sets none.
+**`HttpStatus` is a value the library sets, not always the status Verkada sent.** Only two handlers set a status, 404 and 429. Every other path returns 0, so use `ErrorCode` to decide what to do.
 
 | `ErrorCode` | `HttpStatus` |
 | --- | --- |
-| `UpstreamUnauthorized` | 403 |
+| `UserNotMapped`, when Verkada answered 404 | 404 |
+| `UserNotMapped`, when no external ID was given | 0 |
 | `RateLimited` | 429 |
-| `UserNotMapped` | 404 |
-| `UpstreamRejected` | 0 |
-| `UpstreamUnavailable` | 0 |
-| `NotAuthorised`, `InvalidChallenge`, `NetworkError` | 0. Not confirmed by the owner |
+| `UpstreamUnauthorized` | 0. It covers both 401 and 403 |
+| `UpstreamUnavailable`, `UpstreamRejected`, `NetworkError` | 0 |
+| `NotAuthorised`, `InvalidChallenge` | 0 |
 
-The owner gave these values on 23 Dec 2026. No session has read them in ODC Studio.
+`NetworkError` comes from the **All Exceptions** handler, so it also covers any failure that is not one of the library's five exceptions, not only a lost connection. `NotAuthorised`, `InvalidChallenge` and the empty external ID are set in the main flow, with no exception.
+
+The owner confirmed the 0 for `NetworkError`, `UpstreamUnavailable` and `UpstreamRejected` on 23 Dec 2026. The checks, the handlers and the 0 for an empty external ID were read from the owner's screenshots of the library that day. The 403 beside 401, and the 0 for `UpstreamUnauthorized`, are the owner's final edits as reported: no session has seen them in ODC Studio, and no test of them is recorded. [The build sheet](server-connector.md#http-failures) has the checks in order.
 
 **From Verkada's SDK, under its own names**
 
